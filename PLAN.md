@@ -90,7 +90,8 @@ draft ──validate──► validated ──promote──► active ──depr
 POST /v1/agents                              ajan kaydı
 POST /v1/agents/{name}/versions              yeni sürüm (immutable)
 POST /v1/agents/{name}/versions/{v}:validate eval sonucunu kaydet + doğrula
-POST /v1/agents/{name}/versions/{v}:promote  sunucuda kapıyı yeniden koşarak terfi
+POST /v1/agents/{tenant}/{name}/versions/{v}:promote  sunucuda kapıyı yeniden koşarak terfi
+POST /v1/agents/{tenant}/{name}/versions/{v}:rollback  yeni sürüm açarak geri dönüş
 POST /v1/agents/{name}/versions/{v}:deprecate
 POST /v1/agents/{name}/versions/{v}:retire
 GET  /v1/agents/{tenant}/{name}/resolve?env=prod  runtime çözümleme (imzalı, audit'li)

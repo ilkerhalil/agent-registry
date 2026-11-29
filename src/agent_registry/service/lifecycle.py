@@ -6,7 +6,8 @@ from ..gate import gate_passed
 from ..manifest import AgentManifest
 from ..states import TransitionError, check_transition
 from .catalogs import _evaluate_gate, _gate_payload
-from .common import RegistryError, _require_version
+from .common import RegistryError, _require_version, next_patch
+from .registry import create_version, validate_version
 
 
 def promote_version(
@@ -119,6 +120,72 @@ def promote_version(
         "replaced": previous_env["semver"] if previous_env else None,
         "deployment_id": deployment["id"],
     }
+
+
+def rollback_version(
+    *,
+    tenant: str,
+    name: str,
+    semver: str,
+    actor: str,
+    env: str = "prod",
+    source_ip: str | None = None,
+) -> dict:
+    """Hedef sürümün manifestinden yeni bir sürüm açar ve terfi ettirir.
+
+    Mevcut sürüm satırı değişmez; rollback de yeni sürüm açmakla yapılır. Eval
+    kanıtı hedeften kopyalanır, kapı yine sunucuda koşar.
+    """
+    version = _require_version(tenant, name, semver)
+    agent = store.get_agent(tenant, name)
+    if agent and agent["retired_at"]:
+        raise RegistryError(
+            "a retired agent cannot be rolled back", status=409, code="agent_retired"
+        )
+    active = store.get_active_deployment(agent["id"], env)
+    if active and active["id"] == version["id"]:
+        raise RegistryError(
+            f"{semver} is already active in {env}", status=409, code="already_active"
+        )
+    if version["state"] in ("blocked", "draft"):
+        raise RegistryError(
+            f"cannot roll back to a {version['state']} version",
+            status=409,
+            code="invalid_transition",
+        )
+    if not version.get("eval_result"):
+        raise RegistryError(
+            "target version has no eval result to carry over",
+            status=409,
+            code="no_eval_to_rollback",
+        )
+
+    new_semver = next_patch([row["semver"] for row in store.list_versions(agent["id"])])
+    manifest = AgentManifest.model_validate({**version["manifest_json"], "version": new_semver})
+    created = create_version(
+        tenant=tenant, name=name, manifest=manifest, actor=actor, source_ip=source_ip
+    )
+    validate_version(
+        tenant=tenant,
+        name=name,
+        semver=new_semver,
+        eval_result=version["eval_result"],
+        actor=actor,
+        source_ip=source_ip,
+    )
+    store.insert_audit(
+        actor=actor,
+        action="version.rollback",
+        object_type="version",
+        object_id=f"{tenant}/{name}@{new_semver}",
+        after_hash=created["manifest_hash"],
+        detail={"from": semver, "to": new_semver, "env": env},
+        source_ip=source_ip,
+    )
+    promoted = promote_version(
+        tenant=tenant, name=name, semver=new_semver, actor=actor, env=env, source_ip=source_ip
+    )
+    return {"rolled_back_from": semver, **promoted}
 
 
 def transition(

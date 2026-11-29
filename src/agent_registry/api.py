@@ -171,6 +171,25 @@ def promote_version(
     )
 
 
+@app.post("/v1/agents/{tenant}/{name}/versions/{semver}:rollback")
+def rollback_version(
+    tenant: str,
+    name: str,
+    semver: str,
+    principal: PrincipalDep,
+    body: PromoteIn | None = None,
+):
+    require_role(principal, "publisher")
+    require_tenant(principal, tenant)
+    return service.rollback_version(
+        tenant=tenant,
+        name=name,
+        semver=semver,
+        actor=principal.actor,
+        env=body.env if body else "prod",
+    )
+
+
 @app.post("/v1/agents/{tenant}/{name}/versions/{semver}:deprecate")
 def deprecate_version(
     tenant: str,

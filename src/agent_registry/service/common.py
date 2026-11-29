@@ -1,5 +1,7 @@
 """Servis katmanının ortak hata tipi ve yardımcıları."""
 
+import re
+
 from .. import store
 from ..artifacts import FileSystemStore
 from ..config import get_settings
@@ -27,6 +29,26 @@ def _baseline_eval(agent_id: int, exclude_version_id: int | None = None) -> dict
     if rate is None:
         return None
     return {"version": active["semver"], "success_rate": float(rate)}
+
+
+SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+def next_patch(semvers: list[str]) -> str:
+    """En yüksek sürümün patch'ini bir artırır (rollback yeni satır açar)."""
+    parsed: list[tuple[int, int, int]] = []
+    for semver in semvers:
+        match = SEMVER_RE.match(semver)
+        if match:
+            parsed.append(tuple(int(part) for part in match.groups()))
+    if not parsed:
+        raise RegistryError(
+            "no versions to derive the next semantic version from",
+            status=409,
+            code="no_versions",
+        )
+    major, minor, patch = max(parsed)
+    return f"{major}.{minor}.{patch + 1}"
 
 
 def _require_version(tenant: str, name: str, semver: str) -> dict:

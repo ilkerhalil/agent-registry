@@ -86,6 +86,19 @@ def get_version(agent_id: int, semver: str) -> dict | None:
         return _one(cur)
 
 
+def list_versions(agent_id: int) -> list[dict]:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, semver, state, manifest_json, manifest_hash, eval_result,
+                      eval_suite, eval_artifact
+                 FROM agent_version
+                WHERE agent_id = %s
+                ORDER BY created_at, id""",
+            (agent_id,),
+        )
+        return cur.fetchall()
+
+
 def get_active_version(agent_id: int) -> dict | None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(

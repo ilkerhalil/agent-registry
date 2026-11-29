@@ -141,6 +141,7 @@ POST /v1/agents                                register an agent
 POST /v1/agents/{tenant}/{name}/versions       new immutable version
 POST /v1/agents/{tenant}/{name}/versions/{v}:validate
 POST /v1/agents/{tenant}/{name}/versions/{v}:promote
+POST /v1/agents/{tenant}/{name}/versions/{v}:rollback
 POST /v1/agents/{tenant}/{name}/versions/{v}:deprecate
 POST /v1/agents/{tenant}/{name}/versions/{v}:retire
 GET  /v1/agents/{tenant}/{name}/resolve?env=   signed resolve for the runtime
