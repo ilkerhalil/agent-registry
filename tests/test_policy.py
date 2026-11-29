@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from agent_registry import service
 from agent_registry.db import pool
 
 from .conftest import EVAL, MANIFEST
@@ -78,6 +79,30 @@ def test_policy_that_passes_is_recorded_with_its_hash(client, security_client):
     policy = next(check for check in checks if check["name"] == "policy")
     assert policy["passed"] is True
     assert "sha256:" in policy["detail"]
+
+
+def test_policy_denies_a_model(client, security_client):
+    _policy(security_client, {"deny_models": ["large-reasoner"]})
+
+    r = _stage(client)
+
+    assert r.status_code == 409
+    assert "denied models" in r.json()["message"]
+
+
+def test_policy_can_raise_the_required_approvals(client, security_client):
+    _policy(security_client, {"required_approvals_for_criticality": {"high": 2}})
+    _agent(client, criticality="high")
+    client.post(f"{BASE}/versions", json={"manifest": MANIFEST})
+    client.post(f"{BASE}/versions/2.3.1:validate", json=EVAL)
+
+    pending = service.promote_version(
+        tenant="denizbank", name="claim-triage", semver="2.3.1", actor="first", env="prod"
+    )
+    approved = service.approve_promotion(promotion_id=pending["promotion_id"], actor="second")
+
+    assert pending["state"] == "pending"
+    assert approved["state"] == "active"
 
 
 def test_policy_is_tenant_scoped(client, security_client):

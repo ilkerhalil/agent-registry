@@ -5,6 +5,7 @@ from ..config import get_settings
 from ..db import transaction
 from ..gate import gate_passed
 from ..manifest import AgentManifest
+from ..policy import required_approvals
 from ..states import TransitionError, check_transition
 from .catalogs import _evaluate_gate, _gate_payload
 from .common import RegistryError, _require_version, next_patch
@@ -45,6 +46,7 @@ def promote_version(
             )
 
         manifest = AgentManifest.model_validate(version["manifest_json"])
+        required = required_approvals(store.list_policies(tenant), agent, required)
         checks = _evaluate_gate(tenant, manifest, version)
         previous_env = store.get_active_deployment(version["agent_id"], env, region)
         previous_active = store.get_active_version(version["agent_id"]) if env == "prod" else None
@@ -226,9 +228,15 @@ def promotion_context(promotion_id: int) -> dict:
 
 def approve_promotion(*, promotion_id: int, actor: str, source_ip: str | None = None) -> dict:
     """Pending terfiyi onaylar; yeterli farklı aktörde terfiyi yürütür."""
-    required = get_settings().promotion_required_approvals
+    settings = get_settings()
     with transaction():
         context = promotion_context(promotion_id)
+        agent = store.get_agent(context["tenant"], context["name"])
+        required = required_approvals(
+            store.list_policies(context["tenant"]),
+            agent,
+            settings.promotion_required_approvals,
+        )
         if context["decision"] != "pending":
             raise RegistryError(
                 f"promotion is not pending (current: {context['decision']})",

@@ -4,7 +4,9 @@ Kurallar (hepsi opsiyonel):
 - `require_human_gate_for_criticality`: bu kritiklikteki ajan human_gate taşımalı
 - `max_budget_usd_per_task`: model bütçesi bu değeri aşamaz
 - `deny_tools`: bu araçlar manifestte bulunamaz
+- `deny_models`: bu modeller manifestte bulunamaz
 - `require_attestation`: eval sonucu imzalı olmalı
+- `required_approvals_for_criticality`: kritikliğe göre zorunlu onay sayısı
 """
 
 from __future__ import annotations
@@ -48,4 +50,27 @@ def evaluate(rules: dict, manifest: AgentManifest, agent: dict | None) -> list[s
     if blocked:
         problems.append(f"denied tools: {blocked}")
 
+    denied_models = set(rules.get("deny_models") or [])
+    used_models = {
+        model
+        for model in (manifest.model_policy.primary, manifest.model_policy.escalate_to)
+        if model
+    }
+    blocked_models = sorted(denied_models & used_models)
+    if blocked_models:
+        problems.append(f"denied models: {blocked_models}")
+
     return problems
+
+
+def required_approvals(policies: list[dict], agent: dict | None, default: int) -> int:
+    """Politikalar global onay sayısını yalnız yukarı taşıyabilir."""
+    required = default
+    criticality = (agent or {}).get("criticality")
+    if not criticality:
+        return required
+    for policy in policies:
+        mapping = policy["rules"].get("required_approvals_for_criticality") or {}
+        if criticality in mapping:
+            required = max(required, int(mapping[criticality]))
+    return required
