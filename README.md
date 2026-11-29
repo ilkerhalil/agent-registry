@@ -167,7 +167,8 @@ GET  /v1/policies?tenant=                      active policies
 PUT  /v1/webhooks/{name}?tenant=               lifecycle webhook subscription (security)
 GET  /v1/webhooks?tenant=                      subscriptions (secrets never returned)
 GET  /ui                                       read-only inventory page
-GET  /healthz
+GET  /healthz                                  liveness
+GET  /readyz                                   readiness (database ping)
 ```
 
 ### Runtime side

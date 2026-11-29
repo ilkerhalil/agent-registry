@@ -17,6 +17,7 @@ from .auth import (
     require_tenant,
 )
 from .config import get_settings
+from .db import ping
 from .manifest import AgentManifest
 from .service import RegistryError
 from .ui import UI_HTML
@@ -103,6 +104,16 @@ async def _auth_error(_request, exc: AuthError):
 
 @app.get("/healthz")
 def healthz():
+    return {"status": "ok"}
+
+
+@app.get("/readyz")
+def readyz():
+    """Readiness: veritabanı erişilebilir mi? Probe'lar için auth'suz."""
+    try:
+        ping()
+    except Exception:  # noqa: BLE001 - hazır değilse tek yanıt
+        return JSONResponse(status_code=503, content={"status": "unavailable"})
     return {"status": "ok"}
 
 

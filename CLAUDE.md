@@ -41,8 +41,8 @@ Tasarım gerekçeleri `PLAN.md`'de. Kod yazmadan önce orayı oku.
    sonlandırıcı arkasında (`TRUST_CLIENT_CERT_HEADER`). Kimlik yapılandırılmamışsa sunucu başlamaz.
 7. **Registry elle düzenlenmez.** Doğruluk kaynağı Git'teki manifestlerdir; registry onların
    indeksidir. "Kolaylık olsun" diye yazma ucu ekleme.
-8. **Yeni uç = rol + tenant kontrolü.** `/healthz` ve `/ui` (statik, veri içermeyen kabuk)
-   dışında auth'suz uç eklenmez; rol seçimi
+8. **Yeni uç = rol + tenant kontrolü.** `/healthz`, `/readyz` ve `/ui` (statik, veri içermeyen
+   kabuk) dışında auth'suz uç eklenmez; rol seçimi
    `runtime` (okuma/resolve), `publisher` (yazma), `security` (block/audit) ile sınırlıdır.
 9. **Prod dışı terfi prod'u değiştirmez.** `promote --env <prod-dışı>` sürümü `candidate` yapar,
    aktif (prod) sürümü deprecate etmez; resolve ortamın deployment'ını döndürür. Durum

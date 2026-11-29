@@ -56,6 +56,12 @@ def connection():
     return pool().connection()
 
 
+def ping() -> None:
+    """Hazırlık kontrolü: havuzdan bağlantı alıp basit bir sorgu çalıştırır."""
+    with pool().connection() as conn:
+        conn.execute("SELECT 1")
+
+
 def close_pool() -> None:
     global _pool
     if _pool is not None:
