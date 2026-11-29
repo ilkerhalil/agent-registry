@@ -9,6 +9,7 @@ dist/
 build/
 .demo-cache/
 .claude/
+.claude-flow/
 .coverage
 artifacts/
 *.sqlite
