@@ -108,7 +108,8 @@ kiracı kapsamıyla denetlenir (bkz. Güvenlik kararları).
 
 ```json
 {"agent":"claim-triage","version":"2.3.1","env":"prod","manifest":{...},
- "manifest_hash":"sha256:...","signature":"hmac-sha256:...","expires_at":"..."}
+ "manifest_hash":"sha256:...","signature":"hmac-sha256:...","expires_at":"...",
+ "grant":{"token":"...","scopes":["claims:read"],"expires_at":"..."}}
 ```
 
 ## CI kapısı — 7 kontrol

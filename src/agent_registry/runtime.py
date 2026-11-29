@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .grants import GrantError, verify_grant
 from .manifest import AgentManifest
 from .service import build_signed_payload
 from .signers import HmacSigner, Signer, SignerError
@@ -42,6 +43,7 @@ class ResolvedAgent:
     manifest_hash: str
     signature: str
     expires_at: datetime
+    grant: dict | None = None
     from_cache: bool = False
 
     @property
@@ -225,6 +227,23 @@ class AgentRuntime:
         if expires_at <= datetime.now(UTC):
             raise ResolutionError("manifest has expired")
 
+        grant_payload: dict | None = None
+        grant = payload.get("grant")
+        if grant:
+            try:
+                grant_payload = verify_grant(grant["token"], self._verifier)
+            except (GrantError, KeyError, TypeError) as exc:
+                raise ResolutionError(f"grant verification failed: {exc}") from exc
+            if (
+                grant_payload["agent"] != payload["agent"]
+                or grant_payload["tenant"] != payload["tenant"]
+                or grant_payload["version"] != payload["version"]
+                or grant_payload["env"] != payload["env"]
+            ):
+                raise ResolutionError("grant does not match the resolved manifest")
+            if set(grant_payload["scopes"]) != set(manifest.data_scopes):
+                raise ResolutionError("grant scopes do not match the manifest")
+
         return ResolvedAgent(
             agent=payload["agent"],
             tenant=payload["tenant"],
@@ -234,6 +253,7 @@ class AgentRuntime:
             manifest_hash=payload["manifest_hash"],
             signature=payload["signature"],
             expires_at=expires_at,
+            grant=grant_payload,
         )
 
     # -- önbellek ------------------------------------------------------------

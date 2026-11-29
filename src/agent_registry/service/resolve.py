@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from .. import store
 from ..config import get_settings
 from ..db import transaction
+from ..grants import issue_grant
 from ..signers import get_signer
 from .common import RegistryError
 
@@ -57,7 +58,10 @@ def resolve(
             code="no_active_deployment",
         )
 
-    expires_at = datetime.now(UTC) + timedelta(seconds=get_settings().resolve_ttl_seconds)
+    settings = get_settings()
+    signer = get_signer(settings)
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(seconds=settings.resolve_ttl_seconds)
     signed_payload = build_signed_payload(
         agent=name,
         tenant=tenant,
@@ -66,7 +70,16 @@ def resolve(
         manifest_hash=version["manifest_hash"],
         expires_at=expires_at.isoformat(),
     )
-    signature = get_signer(get_settings()).sign(signed_payload)
+    signature = signer.sign(signed_payload)
+    grant = issue_grant(
+        signer=signer,
+        agent=name,
+        tenant=tenant,
+        version=version["semver"],
+        env=env,
+        scopes=version["manifest_json"].get("data_scopes") or [],
+        expires_at=now + timedelta(seconds=settings.resolve_grant_ttl_seconds),
+    )
 
     # Her çözümleme denetim izine yazılır: kim, hangi sürümü, hangi ortamda.
     store.insert_audit(
@@ -88,6 +101,7 @@ def resolve(
         "manifest_hash": version["manifest_hash"],
         "signature": signature,
         "expires_at": expires_at.isoformat(),
+        "grant": grant,
     }
 
 

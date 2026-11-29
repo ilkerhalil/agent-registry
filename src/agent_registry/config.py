@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     cosign_pub_key_path: str | None = None
     cosign_password: str = ""
     resolve_ttl_seconds: int = 300
+    # Kapsam grant'ının ömrü; çevrimdışı önbellekle uyumlu olması için TTL ile aynı.
+    resolve_grant_ttl_seconds: int = 300
     catalog_dir: str = "./catalogs"
     artifact_dir: str = "./artifacts"
     # Yeni sürümün eval başarı oranı, aktif sürümün altına bu kadar düşemez.
