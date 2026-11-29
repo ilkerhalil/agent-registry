@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from agent_registry.manifest import AgentManifest
+
 from .conftest import EVAL, MANIFEST
 
 BASE = "/v1/agents/denizbank/claim-triage"
@@ -103,6 +105,33 @@ def test_canary_does_not_change_the_active_version(client):
     body = client.get(f"{BASE}/resolve", params={"region": "eu"}).json()
 
     assert body["version"] == "2.3.1"
+
+
+def test_canary_version_can_be_attested(client, runtime_client):
+    _register(client)
+    _version(client)
+    _promote(client, region="eu")
+    canary_manifest = dict(MANIFEST, version="2.4.0")
+    client.post(f"{BASE}/versions", json={"manifest": canary_manifest})
+    client.post(f"{BASE}/versions/2.4.0:validate", json=EVAL)
+    client.post(
+        f"{BASE}/versions/2.4.0:promote",
+        json={"env": "prod", "region": "eu", "canary_weight": 50},
+    )
+
+    r = runtime_client.post(
+        f"{BASE}/attest",
+        json={
+            "version": "2.4.0",
+            "manifest_hash": AgentManifest.model_validate(canary_manifest).sha256(),
+            "env": "prod",
+            "region": "eu",
+            "run_id": "canary-run",
+        },
+    )
+
+    assert r.status_code == 200, r.text
+    assert r.json()["recorded"] is True
 
 
 def test_canary_weight_is_bounded(client):

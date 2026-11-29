@@ -163,14 +163,29 @@ def attest(
             raise RegistryError(
                 "a retired agent cannot be attested", status=409, code="agent_retired"
             )
-        active = store.get_active_deployment(agent["id"], env, region)
-        if not active:
+        candidates = [
+            deployment
+            for deployment in (
+                store.get_active_deployment(agent["id"], env, region),
+                store.get_canary_deployment(agent["id"], env, region),
+            )
+            if deployment
+        ]
+        if not candidates:
             raise RegistryError(
                 f"no active version of {tenant}/{name} in {env}/{region}",
                 status=404,
                 code="no_active_deployment",
             )
-        if active["semver"] != version or active["manifest_hash"] != manifest_hash:
+        active = next(
+            (
+                deployment
+                for deployment in candidates
+                if deployment["semver"] == version and deployment["manifest_hash"] == manifest_hash
+            ),
+            None,
+        )
+        if active is None:
             raise RegistryError(
                 "attestation does not match the active deployment",
                 status=409,
