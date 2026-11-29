@@ -52,3 +52,10 @@ jobs:
 
       - name: Tests
         run: uv run pytest -q -p no:warnings --cov=src/agent_registry --cov-fail-under=80
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: TypeScript SDK tests
+        run: node --experimental-strip-types --test sdk/typescript/test/*.test.ts

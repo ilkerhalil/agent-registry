@@ -197,6 +197,10 @@ agent.manifest_obj.data_scopes  # what this version may actually reach
 If the registry is unreachable, the SDK falls back to the last verified copy on disk — but only until
 its `expires_at` passes. Expired, unsigned or tampered: the agent does not start.
 
+A dependency-free TypeScript client lives in `sdk/typescript/`: it re-hashes the manifest, verifies
+the signature and grant, and rejects identity or audience mismatches. Run its tests with
+`node --experimental-strip-types --test sdk/typescript/test/*.test.ts` (Node 22+).
+
 ## The gate — 8 checks
 
 The same gate runs in your CI and again **server-side on promotion**. A client claiming "the gate
