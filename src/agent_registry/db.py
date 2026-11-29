@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from pathlib import Path
+from typing import Any, cast
 
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -89,10 +90,11 @@ def init_schema() -> None:
                    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
                )"""
         )
-        applied = {
-            row["filename"]: row["checksum"]
-            for row in conn.execute("SELECT filename, checksum FROM schema_migration").fetchall()
-        }
+        rows = cast(
+            list[dict[str, Any]],
+            conn.execute("SELECT filename, checksum FROM schema_migration").fetchall(),
+        )
+        applied = {row["filename"]: row["checksum"] for row in rows}
         # Bir dosya değiştiyse sonraki dosyalar da yeniden uygulanır: aksi hâlde
         # önceki bir dosyanın yeniden koşması sonraki migration'ların etkisini ezer.
         force = False

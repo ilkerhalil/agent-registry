@@ -50,12 +50,20 @@ jobs:
       - name: Format
         run: uv run ruff format --check .
 
+      - name: Type check
+        run: uv run mypy src/agent_registry
+
       - name: Tests
         run: uv run pytest -q -p no:warnings --cov=src/agent_registry --cov-fail-under=90
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: TypeScript typecheck
+        run: |
+          npm --prefix sdk/typescript ci
+          npm --prefix sdk/typescript run typecheck
 
       - name: TypeScript SDK tests
         run: node --experimental-strip-types --test sdk/typescript/test/*.test.ts
@@ -65,3 +73,100 @@ jobs:
 
       - name: Docker image smoke test
         run: docker run --rm agent-registry:ci agent-registry --help
+
+  otel:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install with the OTel extra
+        run: uv sync --extra dev --extra otel
+
+      - name: OTel instrumentation test
+        run: uv run pytest -q -p no:warnings tests/test_telemetry_instrumentation.py
+
+  load:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: agentregistry
+          POSTGRES_USER: registry
+          POSTGRES_PASSWORD: registry
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U registry -d agentregistry"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://registry:registry@127.0.0.1:5433/agentregistry
+      REGISTRY_SIGNING_KEY: ci-only-signing-key
+      REGISTRY_API_KEYS: >-
+        {"pub-1":{"actor":"ci","roles":["publisher"],"tenants":["denizbank"]},
+         "rt-1":{"actor":"runtime","roles":["runtime"],"tenants":["denizbank"]}}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --extra dev
+
+      - name: Start, seed and run k6
+        run: |
+          uv run agent-registry init-db
+          uv run agent-registry serve --port 8100 > /tmp/registry.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8100/readyz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8100/readyz
+
+          uv run python - <<'PY' > /tmp/version.json
+          import json, yaml
+          manifest = yaml.safe_load(open("examples/claim-triage.manifest.yaml"))
+          print(json.dumps({"manifest": manifest}))
+          PY
+
+          curl -fsS -X POST http://127.0.0.1:8100/v1/agents \
+            -H "Authorization: Bearer pub-1" -H "Content-Type: application/json" \
+            -d '{"name":"claim-triage","tenant":"denizbank","owner_team":"hasar-operasyon","purpose":"Hasar ihbarini bransa yonlendirir"}' \
+            >/dev/null
+          curl -fsS -X POST http://127.0.0.1:8100/v1/agents/denizbank/claim-triage/versions \
+            -H "Authorization: Bearer pub-1" -H "Content-Type: application/json" \
+            --data-binary @/tmp/version.json >/dev/null
+          curl -fsS -X POST \
+            http://127.0.0.1:8100/v1/agents/denizbank/claim-triage/versions/2.3.1:validate \
+            -H "Authorization: Bearer pub-1" -H "Content-Type: application/json" \
+            --data-binary @examples/claim-triage.eval.json >/dev/null
+          curl -fsS -X POST \
+            http://127.0.0.1:8100/v1/agents/denizbank/claim-triage/versions/2.3.1:promote \
+            -H "Authorization: Bearer pub-1" -H "Content-Type: application/json" \
+            -d '{"env":"prod"}' >/dev/null
+
+          docker run --rm --network host -v "$PWD/ops/k6:/scripts" \
+            -e REGISTRY_URL=http://127.0.0.1:8100 \
+            -e REGISTRY_API_KEY=rt-1 \
+            -e REGISTRY_TENANT=denizbank \
+            -e REGISTRY_AGENT=claim-triage \
+            grafana/k6:0.54.0 run /scripts/resolve.js
+
+      - name: Registry log on failure
+        if: failure()
+        run: cat /tmp/registry.log

@@ -336,7 +336,11 @@ def rollback_version(
     """
     version = _require_version(tenant, name, semver)
     agent = store.get_agent(tenant, name)
-    if agent and agent["retired_at"]:
+    if not agent:
+        raise RegistryError(
+            f"{tenant}/{name} is not registered", status=404, code="agent_not_found"
+        )
+    if agent["retired_at"]:
         raise RegistryError(
             "a retired agent cannot be rolled back", status=409, code="agent_retired"
         )

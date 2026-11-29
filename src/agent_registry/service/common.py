@@ -59,7 +59,8 @@ def next_patch(semvers: list[str]) -> str:
     for semver in semvers:
         match = SEMVER_RE.match(semver)
         if match:
-            parsed.append(tuple(int(part) for part in match.groups()))
+            major, minor, patch = (int(part) for part in match.groups())
+            parsed.append((major, minor, patch))
     if not parsed:
         raise RegistryError(
             "no versions to derive the next semantic version from",

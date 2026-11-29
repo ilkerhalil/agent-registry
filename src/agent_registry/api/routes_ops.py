@@ -19,7 +19,9 @@ router = APIRouter()
 def metrics(principal: PrincipalDep):
     """Prometheus metin biçimi. Toplamlar kiracı kapsamlıdır (security rolü)."""
     require_role(principal, "security")
-    tenants = store.list_tenants() if "*" in principal.tenants else principal.tenants
+    tenants: list[str | None] = (
+        list(store.list_tenants()) if "*" in principal.tenants else list(principal.tenants)
+    )
     lines = [
         "# HELP agent_registry_agents_total Registered agents",
         "# TYPE agent_registry_agents_total gauge",
@@ -39,7 +41,7 @@ def metrics(principal: PrincipalDep):
         "Share of active deployments attested in the last 24h",
         "# TYPE agent_registry_runtime_coverage_ratio gauge",
     ]
-    for tenant in tenants or [None]:
+    for tenant in tenants or [None]:  # noqa: PLC0206 - boş liste global satır üretir
         snap = store.metrics_snapshot(tenant)
         label = f'tenant="{tenant}"' if tenant else ""
         for state, count in sorted(snap["versions"].items()):

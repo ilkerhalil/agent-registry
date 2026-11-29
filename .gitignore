@@ -10,6 +10,7 @@ build/
 .demo-cache/
 .claude/
 .claude-flow/
+node_modules/
 .coverage
 artifacts/
 *.sqlite
