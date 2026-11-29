@@ -127,6 +127,18 @@ def cmd_gc_artifacts(args) -> int:
     return 0
 
 
+def cmd_report(args) -> int:
+    print(
+        json.dumps(
+            store.report_snapshot(args.tenant),
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
+    )
+    return 0
+
+
 def cmd_expire_approvals(_args) -> int:
     expired = store.expire_pending_promotions()
     print(f"expired {len(expired)} pending promotion(s)")
@@ -194,6 +206,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="reject eval results that are not signed",
     )
     s.set_defaults(func=cmd_gate)
+
+    s = sub.add_parser("report", help="operational report as JSON")
+    s.add_argument("--tenant")
+    s.set_defaults(func=cmd_report)
 
     s = sub.add_parser("expire-approvals", help="reject expired pending promotions")
     s.set_defaults(func=cmd_expire_approvals)

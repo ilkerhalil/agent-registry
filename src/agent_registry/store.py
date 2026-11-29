@@ -834,6 +834,33 @@ def audit_export(
         return cur.fetchall()
 
 
+def report_snapshot(tenant: str | None = None) -> dict:
+    """Operasyon raporu: durum dağılımı, kapsama, sahipsiz/bayat ajanlar."""
+    metrics = metrics_snapshot(tenant)
+    coverage = coverage_snapshot(tenant)
+    tenant_filter = " AND a.tenant = %s" if tenant else ""
+    params: list[Any] = [tenant] if tenant else []
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"""SELECT count(*) AS n
+                  FROM agent a
+                  LEFT JOIN agent_version v ON v.agent_id = a.id AND v.state = 'active'
+                 WHERE v.id IS NULL{tenant_filter}""",
+            params,
+        )
+        no_active = cur.fetchone()["n"]
+        cur.execute(
+            f"""SELECT count(*) AS n
+                  FROM agent a
+                  LEFT JOIN team_catalog t
+                    ON t.name = a.owner_team AND (t.tenant = '*' OR t.tenant = a.tenant)
+                 WHERE t.name IS NULL{tenant_filter}""",
+            params,
+        )
+        unowned = cur.fetchone()["n"]
+    return {**metrics, "coverage": coverage, "orphan_no_active": no_active, "unowned": unowned}
+
+
 def audit_events_before(before, limit: int = 10_000) -> list[dict]:
     """Arşivleme için verilen zamandan önceki olaylar; kayıtlar silinmez."""
     with connection() as conn, conn.cursor() as cur:
