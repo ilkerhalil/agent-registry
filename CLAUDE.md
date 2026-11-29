@@ -26,7 +26,8 @@ Tasarım gerekçeleri `PLAN.md`'de. Kod yazmadan önce orayı oku.
    bunu zorlar; trigger'ı zayıflatma.
 2. **Ajan başına tek aktif sürüm (prod).** `agent_version_one_active` kısmi unique index'i korur;
    uygulama katmanında da kontrol edilir. Ortam bazlı çözümleme `deployment` tablosundan yapılır:
-   ajan + ortam başına tek aktif deployment (`deployment_one_active`).
+   ajan + ortam + bölge başına tek aktif deployment (`deployment_one_active`); ayrıca bölge
+   başına tek canary deployment (`deployment_one_canary`).
 3. **`resolve` imzasız dönmez.** İmza `build_signed_payload()` gövdesi (`agent`, `tenant`,
    `version`, `env`, `manifest_hash`, `expires_at`) üzerinedir; runtime aynı biçimi doğrular.
    İmzayı opsiyonel yapma.
