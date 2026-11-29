@@ -162,7 +162,8 @@ POST /v1/agents/{tenant}/{name}:retire          retire the whole agent
 GET  /v1/agents/{tenant}/{name}/resolve?env=&region=&routing_key=  signed resolve
 POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
 GET  /v1/agents?tenant=&owner=&stale=&limit=&offset=  inventory (agents + total)
-GET  /v1/audit?object_type=&object_id=         audit trail
+GET  /v1/audit?object_type=&object_id=         audit trail (cursor + time filters)
+GET  /v1/export/audit?tenant=&since=&until=    compliance export (JSONL)
 GET  /metrics                                  Prometheus text format (security role)
 PUT  /v1/catalogs/tools/{name}?tenant=         register a tool (publisher/security)
 PUT  /v1/catalogs/models/{name}?tenant=        register a model

@@ -1,5 +1,6 @@
 """REST API — yedi uç nokta."""
 
+import json
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -627,6 +628,33 @@ def metrics(principal: PrincipalDep):
             lines.append(f"agent_registry_attestations_total {coverage['attestations']}")
             lines.append(f"agent_registry_runtime_coverage_ratio {coverage['coverage_ratio']:.4f}")
     return PlainTextResponse("\n".join(lines) + "\n")
+
+
+@app.get("/v1/export/audit")
+def export_audit(
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+    since: Annotated[datetime | None, Query()] = None,
+    until: Annotated[datetime | None, Query()] = None,
+    limit: int = Query(default=10_000, ge=1, le=50_000),
+):
+    """Uyum dışa aktarımı: JSONL; kayıtlar silinmez."""
+    require_role(principal, "security")
+    for value in (since, until):
+        if value is not None and value.tzinfo is None:
+            raise RegistryError(
+                "timestamps must include a timezone",
+                status=422,
+                code="invalid_timestamp",
+            )
+    target = _catalog_tenant(principal, tenant)
+    rows = store.audit_export(target, since=since, until=until, limit=limit)
+    body = "\n".join(json.dumps(row, ensure_ascii=False, default=str) for row in rows)
+    return PlainTextResponse(
+        body + ("\n" if body else ""),
+        media_type="application/x-ndjson",
+        headers={"Content-Disposition": 'attachment; filename="audit.jsonl"'},
+    )
 
 
 @app.get("/v1/audit")

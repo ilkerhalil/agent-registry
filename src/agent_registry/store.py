@@ -809,6 +809,31 @@ def mark_delivery_failed(
         )
 
 
+def audit_export(
+    tenant: str | None = None,
+    since=None,
+    until=None,
+    limit: int = 10_000,
+) -> list[dict]:
+    """Uyum dışa aktarımı: tenant, olayın detail'inden veya object_id önekinden."""
+    sql = "SELECT * FROM audit_event WHERE 1 = 1"
+    params: list[Any] = []
+    if tenant and tenant != "*":
+        sql += " AND (detail->>'tenant' = %s OR split_part(object_id, '/', 1) = %s)"
+        params.extend([tenant, tenant])
+    if since is not None:
+        sql += " AND ts >= %s"
+        params.append(since)
+    if until is not None:
+        sql += " AND ts <= %s"
+        params.append(until)
+    sql += " ORDER BY id LIMIT %s"
+    params.append(limit)
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params)
+        return cur.fetchall()
+
+
 def audit_events_before(before, limit: int = 10_000) -> list[dict]:
     """Arşivleme için verilen zamandan önceki olaylar; kayıtlar silinmez."""
     with connection() as conn, conn.cursor() as cur:
