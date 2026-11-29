@@ -48,8 +48,11 @@ def cmd_serve(args) -> int:
         )
         return 2
 
+    import logging
+
     import uvicorn
 
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     uvicorn.run("agent_registry.api:app", host=args.host, port=args.port, reload=args.reload)
     return 0
 
