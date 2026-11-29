@@ -1,5 +1,7 @@
 """Terfi ve yaşam döngüsü geçişleri."""
 
+from datetime import UTC, datetime, timedelta
+
 from .. import store
 from ..config import get_settings
 from ..db import transaction
@@ -30,7 +32,8 @@ def promote_version(
         )
     rejection: list | None = None
     pending: dict | None = None
-    required = get_settings().promotion_required_approvals
+    settings = get_settings()
+    required = settings.promotion_required_approvals
     with transaction():
         version = _require_version(tenant, name, semver)
         agent = store.get_agent(tenant, name)
@@ -93,6 +96,8 @@ def promote_version(
                 env=env,
                 region=region,
                 requested_by=actor,
+                expires_at=datetime.now(UTC)
+                + timedelta(hours=settings.promotion_approval_ttl_hours),
             )
             store.insert_approval(record["id"], actor)
             store.insert_audit(
@@ -242,6 +247,11 @@ def approve_promotion(*, promotion_id: int, actor: str, source_ip: str | None = 
                 f"promotion is not pending (current: {context['decision']})",
                 status=409,
                 code="promotion_not_pending",
+            )
+        expires_at = context.get("expires_at")
+        if expires_at is not None and expires_at <= datetime.now(UTC):
+            raise RegistryError(
+                "the promotion request has expired", status=409, code="approval_expired"
             )
         if actor == context["requested_by"]:
             raise RegistryError(

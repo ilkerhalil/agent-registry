@@ -7,8 +7,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_registry import cli
 from agent_registry.api import app
 from agent_registry.config import get_settings
+from agent_registry.db import pool
 
 from .conftest import API_KEYS, EVAL, MANIFEST
 
@@ -89,6 +91,41 @@ def test_same_actor_cannot_approve_twice(two_approvals, client, second_client):
 
     r = second_client.post(f"/v1/promotions/{promotion_id}/approve")
 
+    assert r.status_code == 409
+    assert r.json()["error"] == "promotion_not_pending"
+
+
+def _expire(promotion_id: int) -> None:
+    with pool().connection() as conn:
+        conn.execute(
+            "UPDATE promotion SET expires_at = now() - interval '1 minute' WHERE id = %s",
+            (promotion_id,),
+        )
+        conn.commit()
+
+
+def test_expired_request_cannot_be_approved(two_approvals, client, second_client):
+    _validated(client)
+    promotion_id = _request(client)
+    _expire(promotion_id)
+
+    r = second_client.post(f"/v1/promotions/{promotion_id}/approve")
+
+    assert r.status_code == 409
+    assert r.json()["error"] == "approval_expired"
+
+
+def test_expire_approvals_cli_rejects_expired_requests(
+    two_approvals, client, second_client, capsys
+):
+    _validated(client)
+    promotion_id = _request(client)
+    _expire(promotion_id)
+
+    assert cli.main(["expire-approvals"]) == 0
+    assert "expired 1 pending promotion(s)" in capsys.readouterr().out
+
+    r = second_client.post(f"/v1/promotions/{promotion_id}/approve")
     assert r.status_code == 409
     assert r.json()["error"] == "promotion_not_pending"
 

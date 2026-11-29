@@ -127,6 +127,12 @@ def cmd_gc_artifacts(args) -> int:
     return 0
 
 
+def cmd_expire_approvals(_args) -> int:
+    expired = store.expire_pending_promotions()
+    print(f"expired {len(expired)} pending promotion(s)")
+    return 0
+
+
 def cmd_archive_audit(args) -> int:
     """Audit olaylarını JSONL'e aktarır; append-only kayıtları silmez."""
     try:
@@ -188,6 +194,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="reject eval results that are not signed",
     )
     s.set_defaults(func=cmd_gate)
+
+    s = sub.add_parser("expire-approvals", help="reject expired pending promotions")
+    s.set_defaults(func=cmd_expire_approvals)
 
     s = sub.add_parser("archive-audit", help="export audit events to JSONL (no deletion)")
     s.add_argument("--before", required=True, help="ISO-8601 timestamp with timezone")

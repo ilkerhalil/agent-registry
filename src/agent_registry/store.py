@@ -157,13 +157,14 @@ def insert_promotion(
     env: str = "prod",
     region: str = "default",
     requested_by: str | None = None,
+    expires_at=None,
 ) -> dict:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO promotion
                  (from_version, to_version, gate_results_json, approver, decision,
-                  env, region, requested_by)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                  env, region, requested_by, expires_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                RETURNING id, decision, decided_at""",
             (
                 from_version,
@@ -174,6 +175,7 @@ def insert_promotion(
                 env,
                 region,
                 requested_by,
+                expires_at,
             ),
         )
         row = cur.fetchone()
@@ -219,6 +221,19 @@ def count_approvals(promotion_id: int) -> int:
 def set_promotion_decision(promotion_id: int, decision: str) -> None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute("UPDATE promotion SET decision = %s WHERE id = %s", (decision, promotion_id))
+
+
+def expire_pending_promotions() -> list[int]:
+    """Süresi dolmuş pending terfileri reddeder; etkilenen id'leri döner."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE promotion SET decision = 'rejected'
+                WHERE decision = 'pending'
+                  AND expires_at IS NOT NULL
+                  AND expires_at <= now()
+                RETURNING id"""
+        )
+        return [row["id"] for row in cur.fetchall()]
 
 
 def insert_deployment(

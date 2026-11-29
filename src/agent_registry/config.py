@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     eval_require_attestation: bool = False
     # 1 = mevcut davranış; >1 ise terfi pending açılır ve farklı aktörler onaylar.
     promotion_required_approvals: int = 1
+    promotion_approval_ttl_hours: int = 24
     # Webhook outbox: başarısız teslim geri çekilmesi ve üst deneme sınırı.
     webhook_retry_seconds: int = 60
     webhook_max_attempts: int = 5
