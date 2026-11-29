@@ -150,6 +150,7 @@ mTLS-terminating proxy, `TRUST_CLIENT_CERT_HEADER=true` accepts
 ```
 POST /v1/agents                                register an agent
 POST /v1/agents/{tenant}/{name}/versions       new immutable version
+POST /v1/grants/verify                         verify a grant without the signing key
 GET  /v1/agents/{tenant}/{name}/versions/{v}/eval   eval evidence + artifact
 POST /v1/agents/{tenant}/{name}/versions/{v}:validate
 POST /v1/agents/{tenant}/{name}/versions/{v}:promote

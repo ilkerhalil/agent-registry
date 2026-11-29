@@ -18,10 +18,12 @@ from .auth import (
 )
 from .config import get_settings
 from .db import ping
+from .grants import GrantError, verify_grant
 from .manifest import AgentManifest
 from .middleware import BodySizeLimitMiddleware, RateLimitMiddleware
 from .observability import RequestContextMiddleware, setup_telemetry
 from .service import RegistryError
+from .signers import get_signer
 from .ui import UI_HTML
 
 app = FastAPI(title="Agent Registry", version="0.2.0")
@@ -349,6 +351,23 @@ def attest(tenant: str, name: str, body: AttestIn, principal: PrincipalDep):
         run_id=body.run_id,
         actor=principal.actor,
     )
+
+
+class GrantVerifyIn(BaseModel):
+    token: str = Field(min_length=1)
+    audience: str | None = None
+
+
+@app.post("/v1/grants/verify")
+def verify_grant_endpoint(body: GrantVerifyIn, principal: PrincipalDep):
+    """Araçlar imzalama anahtarını taşımadan grant'ı registry'ye doğrulatabilir."""
+    require_role(principal, "runtime", "security")
+    try:
+        payload = verify_grant(body.token, get_signer(get_settings()), audience=body.audience)
+    except GrantError as exc:
+        raise AuthError(str(exc), status=401, code="invalid_grant") from exc
+    require_tenant(principal, payload["tenant"])
+    return payload
 
 
 # ------------------------------------------------------------------ kataloglar (M2)
