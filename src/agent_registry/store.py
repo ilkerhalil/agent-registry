@@ -820,7 +820,12 @@ def audit_events_before(before, limit: int = 10_000) -> list[dict]:
 
 
 def audit_events(
-    object_type: str | None = None, object_id: str | None = None, limit: int = 100
+    object_type: str | None = None,
+    object_id: str | None = None,
+    limit: int = 100,
+    before_id: int | None = None,
+    since=None,
+    until=None,
 ) -> list[dict]:
     sql = "SELECT * FROM audit_event WHERE 1 = 1"
     params: list[Any] = []
@@ -830,6 +835,15 @@ def audit_events(
     if object_id:
         sql += " AND object_id = %s"
         params.append(object_id)
+    if before_id is not None:
+        sql += " AND id < %s"
+        params.append(before_id)
+    if since is not None:
+        sql += " AND ts >= %s"
+        params.append(since)
+    if until is not None:
+        sql += " AND ts <= %s"
+        params.append(until)
     sql += " ORDER BY id DESC LIMIT %s"
     params.append(limit)
     with connection() as conn, conn.cursor() as cur:

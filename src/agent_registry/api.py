@@ -1,5 +1,6 @@
 """REST API — yedi uç nokta."""
 
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Query
@@ -633,7 +634,26 @@ def audit(
     principal: PrincipalDep,
     object_type: str | None = Query(default=None),
     object_id: str | None = Query(default=None),
-    limit: int = Query(default=100, le=500),
+    limit: int = Query(default=100, ge=1, le=500),
+    before_id: int | None = Query(default=None, ge=1),
+    since: Annotated[datetime | None, Query()] = None,
+    until: Annotated[datetime | None, Query()] = None,
 ):
     require_role(principal, "security")
-    return {"events": store.audit_events(object_type, object_id, limit)}
+    for value in (since, until):
+        if value is not None and value.tzinfo is None:
+            raise RegistryError(
+                "timestamps must include a timezone",
+                status=422,
+                code="invalid_timestamp",
+            )
+    events = store.audit_events(
+        object_type,
+        object_id,
+        limit,
+        before_id=before_id,
+        since=since,
+        until=until,
+    )
+    next_before_id = events[-1]["id"] if len(events) == limit else None
+    return {"events": events, "next_before_id": next_before_id}
