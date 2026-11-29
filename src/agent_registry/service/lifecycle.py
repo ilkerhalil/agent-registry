@@ -122,6 +122,31 @@ def promote_version(
     }
 
 
+def retire_agent(*, tenant: str, name: str, actor: str, source_ip: str | None = None) -> dict:
+    """Ajanı emekliye ayırır; deployment'ları kapatır ve audit yazar."""
+    with transaction():
+        agent = store.get_agent(tenant, name)
+        if not agent:
+            raise RegistryError(
+                f"{tenant}/{name} is not registered", status=404, code="agent_not_found"
+            )
+        retired = store.retire_agent(tenant, name)
+        if retired is None:
+            raise RegistryError(
+                f"{tenant}/{name} is already retired", status=409, code="agent_already_retired"
+            )
+        store.stop_agent_deployments(agent["id"])
+        store.insert_audit(
+            actor=actor,
+            action="agent.retire",
+            object_type="agent",
+            object_id=f"{tenant}/{name}",
+            detail={"retired_at": retired["retired_at"].isoformat()},
+            source_ip=source_ip,
+        )
+    return {"tenant": tenant, "name": name, "retired_at": retired["retired_at"]}
+
+
 def rollback_version(
     *,
     tenant: str,

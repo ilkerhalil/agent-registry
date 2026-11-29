@@ -144,6 +144,7 @@ POST /v1/agents/{tenant}/{name}/versions/{v}:promote
 POST /v1/agents/{tenant}/{name}/versions/{v}:rollback
 POST /v1/agents/{tenant}/{name}/versions/{v}:deprecate
 POST /v1/agents/{tenant}/{name}/versions/{v}:retire
+POST /v1/agents/{tenant}/{name}:retire          retire the whole agent
 GET  /v1/agents/{tenant}/{name}/resolve?env=   signed resolve for the runtime
 POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
 GET  /v1/agents?tenant=&owner=                 inventory

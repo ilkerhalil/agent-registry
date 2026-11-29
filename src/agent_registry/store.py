@@ -38,12 +38,34 @@ def get_agent(tenant: str, name: str) -> dict | None:
         return _one(cur)
 
 
-def retire_agent(tenant: str, name: str) -> None:
+def retire_agent(tenant: str, name: str) -> dict | None:
+    """Ajanı emekliye ayırır; zaten emekliyse None döner (yarış güvenli)."""
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "UPDATE agent SET retired_at = now() WHERE tenant = %s AND name = %s",
+            "UPDATE agent SET retired_at = now() "
+            "WHERE tenant = %s AND name = %s AND retired_at IS NULL "
+            "RETURNING retired_at",
             (tenant, name),
         )
+        return cur.fetchone()
+
+
+def stop_agent_deployments(agent_id: int) -> None:
+    """Ajanın tüm ortamlardaki aktif deployment'larını kapatır."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE deployment SET status = 'stopped' WHERE agent_id = %s AND status = 'active'",
+            (agent_id,),
+        )
+
+
+def referenced_artifacts() -> set[str]:
+    """Herhangi bir sürümün işaret ettiği artefakt anahtarları."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT DISTINCT eval_artifact FROM agent_version WHERE eval_artifact IS NOT NULL"
+        )
+        return {row["eval_artifact"] for row in cur.fetchall()}
 
 
 def insert_version(

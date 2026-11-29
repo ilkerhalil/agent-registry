@@ -14,7 +14,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol
 
@@ -39,6 +41,9 @@ class ArtifactStore(Protocol):
     def get(self, key: str) -> bytes: ...
 
     def exists(self, key: str) -> bool: ...
+
+
+_HEX_KEY = re.compile(r"^[0-9a-f]{64}$")
 
 
 class FileSystemStore:
@@ -84,6 +89,17 @@ class FileSystemStore:
 
     def exists(self, key: str) -> bool:
         return self._path(key).exists()
+
+    def iter_keys(self) -> Iterator[str]:
+        """Depodaki tüm geçerli anahtarları üretir (GC için)."""
+        if not self.root.exists():
+            return
+        for path in sorted(self.root.glob("*/*.json")):
+            if _HEX_KEY.match(path.stem):
+                yield "sha256:" + path.stem
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)
 
 
 class S3Store:

@@ -47,6 +47,8 @@ def resolve(
         raise RegistryError(
             f"{tenant}/{name} is not registered", status=404, code="agent_not_found"
         )
+    if agent["retired_at"]:
+        raise RegistryError(f"{tenant}/{name} is retired", status=404, code="agent_retired")
     version = store.get_active_deployment(agent["id"], env)
     if not version:
         raise RegistryError(

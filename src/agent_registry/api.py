@@ -232,6 +232,13 @@ def block_version(
     )
 
 
+@app.post("/v1/agents/{tenant}/{name}:retire")
+def retire_agent(tenant: str, name: str, principal: PrincipalDep):
+    require_role(principal, "publisher")
+    require_tenant(principal, tenant)
+    return service.retire_agent(tenant=tenant, name=name, actor=principal.actor)
+
+
 @app.get("/v1/agents/{tenant}/{name}/resolve")
 def resolve(
     tenant: str,

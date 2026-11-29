@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from . import store
+from .artifacts import FileSystemStore
 from .config import get_settings
 from .db import close_pool, init_schema
 from .gate import gate_passed, load_catalogs, run_gate
@@ -108,6 +109,19 @@ def cmd_gate(args) -> int:
     return 0 if ok else 1
 
 
+def cmd_gc_artifacts(args) -> int:
+    """Hiçbir sürümün işaret etmediği eval artefaktlarını temizler."""
+    referenced = store.referenced_artifacts()
+    artifacts = FileSystemStore(get_settings().artifact_dir)
+    orphans = sorted(key for key in artifacts.iter_keys() if key not in referenced)
+    if not args.dry_run:
+        for key in orphans:
+            artifacts.delete(key)
+    verb = "would delete" if args.dry_run else "deleted"
+    print(f"{verb} {len(orphans)} artifact(s)")
+    return 0
+
+
 def cmd_agents(args) -> int:
     rows = store.list_agents(tenant=args.tenant, owner=args.owner)
     for r in rows:
@@ -145,6 +159,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="reject eval results that are not signed",
     )
     s.set_defaults(func=cmd_gate)
+
+    s = sub.add_parser("gc-artifacts", help="delete eval artifacts no version references")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(func=cmd_gc_artifacts)
 
     s = sub.add_parser("agents", help="envanter")
     s.add_argument("--tenant")
