@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     # Webhook outbox: başarısız teslim geri çekilmesi ve üst deneme sınırı.
     webhook_retry_seconds: int = 60
     webhook_max_attempts: int = 5
+    # Webhook sırlarını durağan hâlde şifreleyen Fernet anahtarı.
+    registry_webhook_key: str = ""
     # OIDC: HS256 (test/küçük kurulum) veya JWKS (IdP); issuer/audience doğrulanır.
     oidc_issuer: str | None = None
     oidc_audience: str | None = None

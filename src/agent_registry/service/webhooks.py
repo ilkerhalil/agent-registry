@@ -1,6 +1,7 @@
 """Webhook yönetimi (outbox teslimatı `webhooks.py`'de)."""
 
 from .. import store
+from ..crypto import SecretError, encrypt_secret
 from ..db import transaction
 from .common import RegistryError
 
@@ -24,12 +25,16 @@ def upsert_webhook(
             status=422,
             code="invalid_webhook",
         )
+    try:
+        secret_enc = encrypt_secret(secret)
+    except SecretError as exc:
+        raise RegistryError(str(exc), status=503, code="webhook_key_unconfigured") from exc
     with transaction():
         row = store.upsert_webhook(
             tenant=tenant,
             name=name,
             url=url,
-            secret=secret,
+            secret_enc=secret_enc,
             events=events,
             active=active,
         )

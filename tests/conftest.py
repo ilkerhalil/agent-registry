@@ -62,9 +62,13 @@ EVAL = {
 
 @pytest.fixture(scope="session", autouse=True)
 def _auth_env(tmp_path_factory):
+    from cryptography.fernet import Fernet
+
     previous_signing_key = os.environ.get("REGISTRY_SIGNING_KEY")
+    previous_webhook_key = os.environ.get("REGISTRY_WEBHOOK_KEY")
     # Kodsal varsayılan anahtar yok; testler anahtarı açıkça verir (CI gibi).
     os.environ.setdefault("REGISTRY_SIGNING_KEY", "test-signing-key")
+    os.environ.setdefault("REGISTRY_WEBHOOK_KEY", Fernet.generate_key().decode("ascii"))
     os.environ["REGISTRY_API_KEYS"] = json.dumps(API_KEYS)
     os.environ["ARTIFACT_DIR"] = str(tmp_path_factory.mktemp("artifacts"))
     get_settings.cache_clear()
@@ -75,6 +79,10 @@ def _auth_env(tmp_path_factory):
         os.environ.pop("REGISTRY_SIGNING_KEY", None)
     else:
         os.environ["REGISTRY_SIGNING_KEY"] = previous_signing_key
+    if previous_webhook_key is None:
+        os.environ.pop("REGISTRY_WEBHOOK_KEY", None)
+    else:
+        os.environ["REGISTRY_WEBHOOK_KEY"] = previous_webhook_key
     get_settings.cache_clear()
 
 

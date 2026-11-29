@@ -9,6 +9,7 @@ from collections.abc import Callable
 from . import signing, store
 from .artifacts import canonical_bytes
 from .config import get_settings
+from .crypto import SecretError, decrypt_secret
 
 Transport = Callable[[str, bytes, str, float], None]
 
@@ -52,7 +53,18 @@ def deliver_once(
             "detail": row["detail"],
         }
         body = canonical_bytes(payload)
-        signature = signing.sign(body.decode("utf-8"), row["secret"])
+        try:
+            secret = decrypt_secret(row["secret"])
+            signature = signing.sign(body.decode("utf-8"), secret)
+        except SecretError as exc:
+            store.mark_delivery_failed(
+                row["delivery_id"],
+                str(exc)[:200],
+                settings.webhook_retry_seconds,
+                settings.webhook_max_attempts,
+            )
+            failed += 1
+            continue
         try:
             send(row["url"], body, signature, timeout)
         except Exception as exc:  # noqa: BLE001 - teslim hatası tek tipe indirgenir

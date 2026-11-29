@@ -704,19 +704,20 @@ def upsert_webhook(
     tenant: str,
     name: str,
     url: str,
-    secret: str,
+    secret_enc: str,
     events: list[str],
     active: bool = True,
 ) -> dict:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO webhook (tenant, name, url, secret, events, active)
-               VALUES (%s, %s, %s, %s, %s, %s)
+            """INSERT INTO webhook (tenant, name, url, secret, secret_enc, events, active)
+               VALUES (%s, %s, %s, '', %s, %s, %s)
                ON CONFLICT (tenant, name) DO UPDATE
-                 SET url = EXCLUDED.url, secret = EXCLUDED.secret,
+                 SET url = EXCLUDED.url, secret = '',
+                     secret_enc = EXCLUDED.secret_enc,
                      events = EXCLUDED.events, active = EXCLUDED.active
                RETURNING id, tenant, name, url, events, active, created_at""",
-            (tenant, name, url, secret, Jsonb(events), active),
+            (tenant, name, url, secret_enc, Jsonb(events), active),
         )
         return cur.fetchone()
 
@@ -743,7 +744,8 @@ def due_webhook_deliveries(limit: int = 50) -> list[dict]:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             """SELECT d.id AS delivery_id, d.attempts,
-                      w.id AS webhook_id, w.url, w.secret,
+                      w.id AS webhook_id, w.url,
+                      COALESCE(NULLIF(w.secret_enc, ''), w.secret) AS secret,
                       e.id AS event_id, e.action, e.object_type, e.object_id,
                       e.actor, e.ts, e.detail
                  FROM webhook_delivery d

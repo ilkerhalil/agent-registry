@@ -20,6 +20,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "pyyaml>=6.0",
     "pyjwt>=2.9",
+    "cryptography>=43",
 ]
 
 [project.optional-dependencies]
