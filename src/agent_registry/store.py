@@ -621,7 +621,7 @@ def list_policies(tenant: str | None = None) -> list[dict]:
         return cur.fetchall()
 
 
-def agent_versions_using(kind: str, value: str) -> list[dict]:
+def agent_versions_using(kind: str, value: str, tenant: str | None = None) -> list[dict]:
     """Etki analizi: verilen aracı/modeli aktif sürümünde kullanan ajanlar."""
     if kind == "tools":
         condition = "jsonb_exists(v.manifest_json->'tools', %s)"
@@ -632,12 +632,16 @@ def agent_versions_using(kind: str, value: str) -> list[dict]:
         )
     else:
         raise ValueError(f"bilinmeyen katalog türü: {kind}")
-    params = (value, value) if kind == "models" else (value,)
+    filters = ["v.state = 'active'", condition]
+    params: list[Any] = [value, value] if kind == "models" else [value]
+    if tenant and tenant != "*":
+        filters.append("a.tenant = %s")
+        params.append(tenant)
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             f"""SELECT a.tenant, a.name, a.owner_team, v.semver
                 FROM agent_version v JOIN agent a ON a.id = v.agent_id
-                WHERE v.state = 'active' AND {condition}
+                WHERE {" AND ".join(filters)}
                 ORDER BY a.tenant, a.name""",
             params,
         )

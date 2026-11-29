@@ -436,16 +436,19 @@ def upsert_team(
 
 @app.get("/v1/catalogs/tools")
 def get_tools(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
     return {"tools": store.list_tools(_catalog_tenant(principal, tenant))}
 
 
 @app.get("/v1/catalogs/models")
 def get_models(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
     return {"models": store.list_models(_catalog_tenant(principal, tenant))}
 
 
 @app.get("/v1/catalogs/teams")
 def get_teams(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
     return {"teams": store.list_teams(_catalog_tenant(principal, tenant))}
 
 
@@ -505,12 +508,23 @@ def list_webhooks(principal: PrincipalDep, tenant: str | None = Query(default=No
 
 
 @app.get("/v1/catalogs/{kind}/{name}/impact")
-def catalog_impact(kind: str, name: str, principal: PrincipalDep):
+def catalog_impact(
+    kind: str,
+    name: str,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
     """Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?"""
     require_role(principal, "publisher", "security")
     if kind not in ("tools", "models"):
         raise RegistryError("unknown catalogue kind", status=404, code="unknown_catalog")
-    return {"kind": kind, "name": name, "agents": store.agent_versions_using(kind, name)}
+    target = _catalog_tenant(principal, tenant)
+    return {
+        "kind": kind,
+        "name": name,
+        "tenant": target,
+        "agents": store.agent_versions_using(kind, name, target),
+    }
 
 
 @app.get("/metrics")
