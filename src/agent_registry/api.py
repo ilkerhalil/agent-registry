@@ -464,6 +464,39 @@ def list_policies(principal: PrincipalDep, tenant: str | None = Query(default=No
     return {"policies": service.list_policies(_catalog_tenant(principal, tenant))}
 
 
+class WebhookIn(BaseModel):
+    url: str = Field(min_length=1)
+    secret: str = Field(min_length=16)
+    events: list[str] = Field(default_factory=list)
+    active: bool = True
+
+
+@app.put("/v1/webhooks/{name}")
+def upsert_webhook(
+    name: str,
+    body: WebhookIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "security")
+    target = _catalog_tenant(principal, tenant)
+    return service.upsert_webhook(
+        tenant=target,
+        name=name,
+        url=body.url,
+        secret=body.secret,
+        events=body.events,
+        active=body.active,
+        actor=principal.actor,
+    )
+
+
+@app.get("/v1/webhooks")
+def list_webhooks(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "security")
+    return {"webhooks": service.list_webhooks(_catalog_tenant(principal, tenant))}
+
+
 @app.get("/v1/catalogs/{kind}/{name}/impact")
 def catalog_impact(kind: str, name: str, principal: PrincipalDep):
     """Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?"""

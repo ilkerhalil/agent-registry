@@ -13,6 +13,7 @@ from .config import get_settings
 from .db import close_pool, init_schema
 from .gate import gate_passed, load_catalogs, run_gate
 from .signers import SignerError, get_signer
+from .webhooks import deliver_once
 
 
 def _load_json_or_yaml(path: str) -> dict:
@@ -122,6 +123,12 @@ def cmd_gc_artifacts(args) -> int:
     return 0
 
 
+def cmd_deliver_webhooks(args) -> int:
+    result = deliver_once(limit=args.limit)
+    print(f"delivered={result['delivered']} failed={result['failed']}")
+    return 0
+
+
 def cmd_agents(args) -> int:
     rows = store.list_agents(tenant=args.tenant, owner=args.owner)
     for r in rows:
@@ -159,6 +166,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="reject eval results that are not signed",
     )
     s.set_defaults(func=cmd_gate)
+
+    s = sub.add_parser("deliver-webhooks", help="deliver pending webhook outbox rows")
+    s.add_argument("--limit", type=int, default=50)
+    s.set_defaults(func=cmd_deliver_webhooks)
 
     s = sub.add_parser("gc-artifacts", help="delete eval artifacts no version references")
     s.add_argument("--dry-run", action="store_true")

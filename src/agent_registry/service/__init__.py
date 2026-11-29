@@ -20,6 +20,7 @@ from .registry import (
     validate_version,
 )
 from .resolve import attest, build_signed_payload, resolve
+from .webhooks import list_webhooks, upsert_webhook
 
 __all__ = [
     "RegistryError",
@@ -31,6 +32,7 @@ __all__ = [
     "inventory",
     "inventory_page",
     "list_policies",
+    "list_webhooks",
     "load_catalog_data",
     "promote_version",
     "promotion_context",
@@ -40,5 +42,6 @@ __all__ = [
     "resolve",
     "transition",
     "upsert_policy",
+    "upsert_webhook",
     "validate_version",
 ]

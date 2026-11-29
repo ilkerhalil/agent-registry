@@ -164,6 +164,8 @@ GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + glo
 GET  /v1/catalogs/{tools|models}/{name}/impact which active agents use it
 PUT  /v1/policies/{name}?tenant=               policy-as-code rules (security)
 GET  /v1/policies?tenant=                      active policies
+PUT  /v1/webhooks/{name}?tenant=               lifecycle webhook subscription (security)
+GET  /v1/webhooks?tenant=                      subscriptions (secrets never returned)
 GET  /healthz
 ```
 

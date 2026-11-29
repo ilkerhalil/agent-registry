@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     eval_require_attestation: bool = False
     # 1 = mevcut davranış; >1 ise terfi pending açılır ve farklı aktörler onaylar.
     promotion_required_approvals: int = 1
+    # Webhook outbox: başarısız teslim geri çekilmesi ve üst deneme sınırı.
+    webhook_retry_seconds: int = 60
+    webhook_max_attempts: int = 5
     # OIDC: HS256 (test/küçük kurulum) veya JWKS (IdP); issuer/audience doğrulanır.
     oidc_issuer: str | None = None
     oidc_audience: str | None = None

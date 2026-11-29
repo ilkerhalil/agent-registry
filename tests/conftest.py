@@ -89,9 +89,9 @@ def _schema(_auth_env):
 def _clean():
     with pool().connection() as conn:
         conn.execute(
-            "TRUNCATE runtime_attestation, audit_event, promotion_approval, dependency, "
-            "promotion, deployment, agent_version, agent, tool_catalog, model_catalog, "
-            "team_catalog, policy RESTART IDENTITY CASCADE"
+            "TRUNCATE webhook_delivery, webhook, runtime_attestation, audit_event, "
+            "promotion_approval, dependency, promotion, deployment, agent_version, agent, "
+            "tool_catalog, model_catalog, team_catalog, policy RESTART IDENTITY CASCADE"
         )
         conn.commit()
     yield
