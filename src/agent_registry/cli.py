@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from . import store
@@ -126,6 +127,24 @@ def cmd_gc_artifacts(args) -> int:
     return 0
 
 
+def cmd_archive_audit(args) -> int:
+    """Audit olaylarını JSONL'e aktarır; append-only kayıtları silmez."""
+    try:
+        before = datetime.fromisoformat(args.before)
+    except ValueError:
+        print("error: --before must be an ISO-8601 timestamp", file=sys.stderr)
+        return 2
+    if before.tzinfo is None:
+        print("error: --before must include a timezone", file=sys.stderr)
+        return 2
+
+    rows = store.audit_events_before(before, args.limit)
+    lines = [json.dumps(row, ensure_ascii=False, default=str) for row in rows]
+    Path(args.out).write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    print(f"archived {len(rows)} event(s) to {args.out}")
+    return 0
+
+
 def cmd_deliver_webhooks(args) -> int:
     result = deliver_once(limit=args.limit)
     print(f"delivered={result['delivered']} failed={result['failed']}")
@@ -169,6 +188,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="reject eval results that are not signed",
     )
     s.set_defaults(func=cmd_gate)
+
+    s = sub.add_parser("archive-audit", help="export audit events to JSONL (no deletion)")
+    s.add_argument("--before", required=True, help="ISO-8601 timestamp with timezone")
+    s.add_argument("--out", required=True, help="output .jsonl path")
+    s.add_argument("--limit", type=int, default=10_000)
+    s.set_defaults(func=cmd_archive_audit)
 
     s = sub.add_parser("deliver-webhooks", help="deliver pending webhook outbox rows")
     s.add_argument("--limit", type=int, default=50)

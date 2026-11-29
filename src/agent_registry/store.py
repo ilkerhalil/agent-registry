@@ -794,6 +794,16 @@ def mark_delivery_failed(
         )
 
 
+def audit_events_before(before, limit: int = 10_000) -> list[dict]:
+    """Arşivleme için verilen zamandan önceki olaylar; kayıtlar silinmez."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT * FROM audit_event WHERE ts < %s ORDER BY id LIMIT %s",
+            (before, limit),
+        )
+        return cur.fetchall()
+
+
 def audit_events(
     object_type: str | None = None, object_id: str | None = None, limit: int = 100
 ) -> list[dict]:
