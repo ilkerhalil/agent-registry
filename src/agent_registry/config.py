@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     webhook_max_attempts: int = 5
     # Webhook sırlarını durağan hâlde şifreleyen Fernet anahtarı.
     registry_webhook_key: str = ""
+    # İstek sertleştirme: gövde üst sınırı ve süreç içi hız sınırı (0 = kapalı).
+    max_body_bytes: int = 1_048_576
+    rate_limit_per_minute: int = 0
     # OIDC: HS256 (test/küçük kurulum) veya JWKS (IdP); issuer/audience doğrulanır.
     oidc_issuer: str | None = None
     oidc_audience: str | None = None

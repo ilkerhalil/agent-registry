@@ -19,10 +19,13 @@ from .auth import (
 from .config import get_settings
 from .db import ping
 from .manifest import AgentManifest
+from .middleware import BodySizeLimitMiddleware, RateLimitMiddleware
 from .service import RegistryError
 from .ui import UI_HTML
 
 app = FastAPI(title="Agent Registry", version="0.2.0")
+app.add_middleware(BodySizeLimitMiddleware)
+app.add_middleware(RateLimitMiddleware)
 
 
 # ------------------------------------------------------------------------ modeller
