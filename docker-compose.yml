@@ -1,4 +1,22 @@
 services:
+  app:
+    build: .
+    container_name: agent-registry-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://registry:${POSTGRES_PASSWORD:-registry}@db:5432/agentregistry
+      REGISTRY_SIGNING_KEY: ${REGISTRY_SIGNING_KEY:?set REGISTRY_SIGNING_KEY}
+      REGISTRY_API_KEYS: ${REGISTRY_API_KEYS:?set REGISTRY_API_KEYS}
+      REGISTRY_WEBHOOK_KEY: ${REGISTRY_WEBHOOK_KEY:-}
+    ports:
+      - "127.0.0.1:8100:8100"
+    command:
+      - sh
+      - -c
+      - agent-registry init-db && agent-registry serve --host 0.0.0.0 --port 8100
+
   db:
     image: postgres:16-alpine
     container_name: agent-registry-db

@@ -131,6 +131,12 @@ uv run agent-registry serve --port 8100
 
 Interactive API docs: <http://127.0.0.1:8100/docs>
 
+Or run the whole stack in containers (export `REGISTRY_SIGNING_KEY` and `REGISTRY_API_KEYS` first):
+
+```bash
+docker compose up -d --build   # db + app → http://127.0.0.1:8100/ui
+```
+
 Every endpoint except `/healthz` requires `Authorization: Bearer <key>`. The actor and its roles come
 from the key, never from a client-supplied header.
 
