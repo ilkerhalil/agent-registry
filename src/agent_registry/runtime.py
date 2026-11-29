@@ -272,6 +272,8 @@ class AgentRuntime:
                 raise ResolutionError("grant does not match the resolved manifest")
             if set(grant_payload["scopes"]) != set(manifest.data_scopes):
                 raise ResolutionError("grant scopes do not match the manifest")
+            if set(grant_payload.get("audience") or []) != set(manifest.tools):
+                raise ResolutionError("grant audience does not match the manifest tools")
 
         return ResolvedAgent(
             agent=payload["agent"],

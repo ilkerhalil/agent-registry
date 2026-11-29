@@ -104,6 +104,7 @@ def resolve(
         version=version["semver"],
         env=env,
         scopes=version["manifest_json"].get("data_scopes") or [],
+        audience=version["manifest_json"].get("tools") or [],
         expires_at=now + timedelta(seconds=settings.resolve_grant_ttl_seconds),
     )
 

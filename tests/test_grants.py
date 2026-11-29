@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from agent_registry.config import get_settings
-from agent_registry.grants import GrantError, issue_grant, verify_grant
+from agent_registry.grants import GrantError, issue_grant, require_scopes, verify_grant
 from agent_registry.manifest import AgentManifest
 from agent_registry.runtime import AgentRuntime, ResolutionError
 from agent_registry.service import build_signed_payload
@@ -33,6 +33,7 @@ def _grant(*, agent="claim-triage", expires_in=60, scopes=None):
         version="2.3.1",
         env="prod",
         scopes=scopes or MANIFEST["data_scopes"],
+        audience=MANIFEST["tools"],
         expires_at=datetime.now(UTC) + timedelta(seconds=expires_in),
     )
 
@@ -42,6 +43,30 @@ def test_grant_roundtrip_carries_scopes():
 
     assert payload["agent"] == "claim-triage"
     assert payload["scopes"] == sorted(MANIFEST["data_scopes"])
+
+
+def test_grant_carries_the_manifest_audience():
+    payload = verify_grant(_grant()["token"], _signer())
+
+    assert payload["audience"] == sorted(MANIFEST["tools"])
+
+
+def test_verify_grant_checks_audience():
+    token = _grant()["token"]
+
+    assert verify_grant(token, _signer(), audience=MANIFEST["tools"][0])["agent"] == (
+        "claim-triage"
+    )
+    with pytest.raises(GrantError, match="audience"):
+        verify_grant(token, _signer(), audience="another-tool")
+
+
+def test_require_scopes_is_fail_closed():
+    grant = verify_grant(_grant()["token"], _signer())
+
+    require_scopes(grant, *MANIFEST["data_scopes"])
+    with pytest.raises(GrantError, match="missing scopes"):
+        require_scopes(grant, "salaries:read")
 
 
 def test_tampered_grant_is_rejected():

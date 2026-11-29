@@ -27,6 +27,7 @@ def issue_grant(
     version: str,
     env: str,
     scopes: list[str],
+    audience: list[str],
     expires_at: datetime,
 ) -> dict:
     payload = {
@@ -35,6 +36,7 @@ def issue_grant(
         "version": version,
         "env": env,
         "scopes": sorted(scopes),
+        "audience": sorted(audience),
         "expires_at": expires_at.isoformat(),
     }
     body = canonical_bytes(payload).decode("utf-8")
@@ -46,13 +48,15 @@ def issue_grant(
     }
 
 
-def verify_grant(token: str, signer: Signer) -> dict:
+def verify_grant(token: str, signer: Signer, audience: str | None = None) -> dict:
     try:
         encoded, signature = token.rsplit(".", 1)
         body = base64.b64decode(encoded, validate=True).decode("utf-8")
         payload = json.loads(body)
     except Exception as exc:  # noqa: BLE001 - bozuk token tek tipe indirgenir
         raise GrantError("grant token is malformed") from exc
+    if not isinstance(payload, dict):
+        raise GrantError("grant token is malformed")
 
     try:
         signer.verify(body, signature)
@@ -67,4 +71,16 @@ def verify_grant(token: str, signer: Signer) -> dict:
         expires_at = expires_at.replace(tzinfo=UTC)
     if expires_at <= datetime.now(UTC):
         raise GrantError("grant has expired")
+
+    if audience is not None:
+        allowed = set(payload.get("audience") or [])
+        if "*" not in allowed and audience not in allowed:
+            raise GrantError(f"grant is not valid for audience {audience}")
     return payload
+
+
+def require_scopes(grant: dict, *scopes: str) -> None:
+    """Araç tarafı: grant istenen kapsamları taşımıyorsa fail-closed."""
+    missing = sorted(set(scopes) - set(grant.get("scopes") or []))
+    if missing:
+        raise GrantError(f"grant is missing scopes: {missing}")
