@@ -88,6 +88,8 @@ def _schema(_auth_env):
 @pytest.fixture(autouse=True)
 def _clean():
     with pool().connection() as conn:
+        # audit_event TRUNCATE koruması yalnız bakım modunda açılır.
+        conn.execute("SET LOCAL registry.maintenance = 'on'")
         conn.execute(
             "TRUNCATE webhook_delivery, webhook, runtime_attestation, audit_event, "
             "promotion_approval, dependency, promotion, deployment, agent_version, agent, "
