@@ -23,7 +23,7 @@ Tasarım gerekçeleri `PLAN.md`'de. Kod yazmadan önce orayı oku.
 ## Invariants — bunlar bozulursa tasarım çöker
 
 1. **Manifest satırı değişmez.** Yeni sürüm = yeni satır. DB trigger'ı (`agent_version_immutable`)
-   bunu zorlar; trigger'ı zayıflatma.
+   manifesti ve kimlik kolonlarını dondurur; trigger'ı zayıflatma.
 2. **Ajan başına tek aktif sürüm (prod).** `agent_version_one_active` kısmi unique index'i korur;
    uygulama katmanında da kontrol edilir. Ortam bazlı çözümleme `deployment` tablosundan yapılır:
    ajan + ortam + bölge başına tek aktif deployment (`deployment_one_active`); ayrıca bölge
@@ -31,7 +31,8 @@ Tasarım gerekçeleri `PLAN.md`'de. Kod yazmadan önce orayı oku.
 3. **`resolve` imzasız dönmez.** İmza `build_signed_payload()` gövdesi (`agent`, `tenant`,
    `version`, `env`, `region`, `manifest_hash`, `expires_at`) üzerinedir; runtime aynı biçimi
    doğrular. `grant` ayrıca imzalıdır. İmzayı opsiyonel yapma.
-4. **`audit_event` append-only.** UPDATE/DELETE trigger ile reddedilir.
+4. **`audit_event` append-only.** UPDATE/DELETE ve TRUNCATE trigger ile reddedilir
+   (yalnız `registry.maintenance='on'` oturumunda bakım istisnası).
 5. **Kapı fail-closed ve sunucu tarafında.** `run_gate()` içinde bir kontrol çalıştırılamıyorsa
    `passed=False`. "Bilmiyorum" asla "geçti" sayılmaz. `promote` kapıyı registry'de yeniden
    koşar; istemcinin gönderdiği `gate_results`'a güvenilmez.
@@ -56,19 +57,25 @@ src/agent_registry/
   manifest.py    pydantic şema · kanonik JSON · sha256 (değişmez sözleşme)
   signing.py     HMAC-SHA256 imza · kid'li rotasyon biçimi
   signers.py     HMAC/Cosign backend'leri
-  grants.py      kapsam bazlı kısa ömürlü grant (resolve yanıtında)
+  grants.py      kapsam bazlı kısa ömürlü grant (audience + scopes)
   states.py      yaşam döngüsü geçiş kuralları (tek kaynak)
   store.py       SQL erişimi — iş kuralı YOK
   service/       iş kuralları: registry · lifecycle · resolve · catalogs · policies · webhooks
   auth.py        API anahtarı · OIDC · proxy mTLS · roller/tenant
   policy.py      policy-as-code değerlendirmesi
   webhooks.py    outbox teslimatı (imzalı POST)
+  crypto.py      webhook sırlarının Fernet şifrelemesi
+  middleware.py  gövde boyutu + süreç içi hız sınırı
+  observability.py request-id · JSON erişim logu · opsiyonel OTel
   runtime.py     istemci SDK: doğrula, grant, önbellek, attest
   ui.py          salt-okunur HTML kabuk
   api.py         FastAPI uç noktaları (ince katman)
   gate.py        CI kapısı: 8 kontrol + (tanımlıysa) policy, DB'den bağımsız
-  cli.py         serve · init-db · gate · agents · gc-artifacts · deliver-webhooks
-sql/001..009         şema + trigger'lar (idempotent)
+  cli.py         serve · init-db · gate · agents · report · gc-artifacts ·
+                 deliver-webhooks · archive-audit · expire-approvals
+sql/001..012         şema + trigger'lar (schema_migration defteriyle)
+sdk/typescript/      bağımlılıksız istemci (imza + grant doğrulama)
+ops/                 Prometheus alarmları · Grafana panosu · k6 betiği
 catalogs/            tools · models · teams (YAML yalnız yerel/CI geri düşüşü)
 examples/            örnek manifest + eval sonucu
 tests/               conftest DB'yi truncate eder; her test temiz başlar
@@ -84,7 +91,7 @@ uv sync --extra dev
 uv run agent-registry init-db                # şemayı uygular (idempotent)
 cp .env.example .env                         # REGISTRY_API_KEYS dahil
 uv run agent-registry serve --port 8100      # http://127.0.0.1:8100/docs
-uv run pytest                                # 219 test
+uv run pytest                                # 283 test
 uv run ruff format . && uv run ruff check .
 uv run agent-registry gate \
   --manifest examples/claim-triage.manifest.yaml \
@@ -93,28 +100,28 @@ uv run agent-registry gate \
 
 DB olmadan testler koşmaz — `conftest.py` şemayı uygular ve tabloları truncate eder.
 
-## Durum (2026-11-29)
+## Durum (2026-11-29 — v0.4 hardening)
 
-M0–M7 tamam. v0.3 yol haritası `docs/plans/2026-11-29-feature-roadmap.md`'de; uygulandı:
+M0–M8 tamam. Yol haritaları: `docs/plans/2026-11-29-feature-roadmap.md` (v0.3) ve
+`docs/plans/2026-11-29-hardening-roadmap.md` (v0.4).
 
 ```
-219 test geçiyor · %91 kapsam · ruff temiz · CI yeşil
-runtime authority: kid rotasyonu · resolve audit + attestation/kapsama · scope grant
-kimlik: OIDC (JWKS/HS256) · güvenilen proxy mTLS
-operasyon: rollback · ajan emekliliği · artefakt GC · envanter filtreleri · bölge/canary
-yönetişim: kiracı katalogları · policy-as-code · dört göz onayı
-entegrasyon: imzalı webhook outbox · salt-okunur /ui
+283 test geçiyor · %91 kapsam · ruff temiz · CI yeşil (kapsam eşiği %90)
+güvenlik: runtime manifest kimlik bağlama · audit TRUNCATE/immutability · webhook Fernet
+üretim: migration defteri · /readyz · Docker+compose · gövde/hız sınırı · request-id/OTel
+runtime: grant audience + /v1/grants/verify · canary attestation · bölge fallback · TS SDK
+yönetişim: deny_models · kritiklik→onay sayısı · onay süresi · audit cursor/export · report
+kalite: Hypothesis · k6 · OpenAPI snapshot · %90 kapsam eşiği
 ```
 
 ## Sıradaki işler
 
 - **Gerçek IdP ile OIDC e2e** — JWKS önbellek/anahtar rotasyonu ve claim eşlemesi saha testi.
 - **Anahtar yönetimi CLI** — `agent-registry keys` ile kid üret/rotate; eski anahtarı emekliye ayır.
-- **Metrik alarmları** — `runtime_coverage_ratio` düşüşü, `resolves_total` sıfırlanması,
-  imza hatası artışı için Prometheus kuralları (Grafana panosu ayrı iş).
+- **Admission controller / sidecar** — yalnız geçerli grant taşıyan iş yükünün çalışması.
 - **Webhook alıcı örneği** — imza doğrulayan küçük bir alıcı + kuyruk gözlemi.
-- **Bölgesel fallback** — `region` için deployment yoksa `default`'a düşme politikası (şu an 404).
-- **Ajan bazlı grant denetimi** — araç katmanında `verify_grant` kullanan örnek middleware.
+- **Çok bölgeli HA** — registry replica/failover; `REGION_FALLBACK` tek başına yeterli değil.
+- **Grafana panosunu canlıya bağlama** — alarm kuralları hazır; scrape + bildirim kanalı.
 
 ## Yapma
 

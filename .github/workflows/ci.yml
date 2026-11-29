@@ -51,7 +51,7 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Tests
-        run: uv run pytest -q -p no:warnings --cov=src/agent_registry --cov-fail-under=80
+        run: uv run pytest -q -p no:warnings --cov=src/agent_registry --cov-fail-under=90
 
       - uses: actions/setup-node@v4
         with:

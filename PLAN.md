@@ -87,22 +87,31 @@ draft ──validate──► validated ──promote──► active ──depr
 ## API
 
 ```
-POST /v1/agents                              ajan kaydı
-POST /v1/agents/{name}/versions              yeni sürüm (immutable)
-POST /v1/agents/{name}/versions/{v}:validate eval sonucunu kaydet + doğrula
-POST /v1/agents/{tenant}/{name}/versions/{v}:promote  sunucuda kapıyı yeniden koşarak terfi
-POST /v1/agents/{tenant}/{name}/versions/{v}:rollback  yeni sürüm açarak geri dönüş
-POST /v1/agents/{name}/versions/{v}:deprecate
-POST /v1/agents/{name}/versions/{v}:retire
-GET  /v1/agents/{tenant}/{name}/resolve?env=prod  runtime çözümleme (imzalı, audit'li)
-POST /v1/agents/{tenant}/{name}/attest            runtime yüklediği sürümü bildirir
-GET  /v1/agents?tenant=&stale=&owner=        envanter
-GET  /v1/audit?object=...                    denetim izi
-GET  /healthz
+POST /v1/agents                                      ajan kaydı
+POST /v1/agents/{tenant}/{name}/versions             yeni sürüm (immutable)
+GET  /v1/agents/{tenant}/{name}/versions/{v}/eval    eval kanıtı + artefakt
+POST .../versions/{v}:validate                       eval sonucunu kaydet + doğrula
+POST .../versions/{v}:promote                        sunucuda kapıyı koşarak terfi
+POST .../versions/{v}:rollback                       yeni sürüm açarak geri dönüş
+POST .../versions/{v}:deprecate|retire|block         yaşam döngüsü
+POST /v1/agents/{tenant}/{name}:retire               ajanı emekliye ayır
+GET  .../resolve?env=&region=&routing_key=           imzalı çözümleme (audit'li)
+POST .../attest                                      runtime yüklediği sürümü bildirir
+POST /v1/grants/verify                               grant doğrulama (anahtarsız araçlar)
+POST /v1/promotions/{id}/approve                     dört göz onayı
+GET  /v1/agents?tenant=&owner=&stale=&limit=&offset= envanter
+GET  /v1/audit?object_type=&object_id=&before_id=&since=&until=
+GET  /v1/export/audit?tenant=&since=&until=          JSONL uyum dışa aktarımı
+PUT/GET /v1/catalogs/{tools|models|teams}?tenant=    kiracı + global kataloglar
+GET  /v1/catalogs/{kind}/{name}/impact?tenant=       etki analizi
+PUT/GET /v1/policies?tenant=                         policy-as-code
+PUT/GET /v1/webhooks?tenant=                         webhook abonelikleri
+GET  /metrics                                        Prometheus
+GET  /healthz · /readyz · /ui                        probe'lar + salt-okunur kabuk
 ```
 
-`/healthz` dışındaki tüm uçlar `Authorization: Bearer <anahtar>` ister; yetki rol ve
-kiracı kapsamıyla denetlenir (bkz. Güvenlik kararları).
+`/healthz`, `/readyz` ve `/ui` dışındaki tüm uçlar kimlik doğrulaması ister (API anahtarı
+veya OIDC); yetki rol ve kiracı kapsamıyla denetlenir (bkz. Güvenlik kararları).
 
 `resolve` yanıtı imza taşır:
 
@@ -112,22 +121,24 @@ kiracı kapsamıyla denetlenir (bkz. Güvenlik kararları).
  "grant":{"token":"...","scopes":["claims:read"],"expires_at":"..."}}
 ```
 
-## CI kapısı — 7 kontrol
+## CI kapısı — 8 kontrol + policy
 
 ```
-1  manifest şeması geçerli
-2  eval eşikleri sağlandı, regresyonda kayıp yok
-3  data_scopes ⊆ ekibin izin listesi
-4  tüm araçlar araç kataloğunda kayıtlı
-5  model_policy modelleri model kataloğunda kayıtlı
-6  sahip ekip tanımlı, on-call var
-7  aynı ajanın aktif sürümüyle çakışan kapsam yok
+1  manifest_schema    manifest şeması geçerli
+2  eval_evidence      kanıt alanları tam, imza (gerekiyorsa) geçerli
+3  eval               eşikler sağlandı, regresyonda kayıp yok
+4  data_scopes        data_scopes ⊆ ekibin izin listesi
+5  team               sahip ekip tanımlı, on-call var
+6  tools              tüm araçlar katalogda kayıtlı
+7  models             model_policy modelleri katalogda kayıtlı
+8  scope_conflict     çakışan kapsam yok (çalıştırılamazsa fail-closed)
++  policy             aktif tenant/global politika varsa eklenir
 ```
 
-Kontroller lokalde katalog dosyaları (tools.yaml, models.yaml, teams.yaml) üzerinden koşar;
-v0.2'de bunlar da registry'ye taşınır.
+Kontroller önce registry kataloglarını okur; boşsa YAML dosyalarına (tools.yaml,
+models.yaml, teams.yaml) düşer (yerel/CI).
 
-Aynı yedi kontrol `promote` sırasında **registry tarafından yeniden koşulur**; istemcinin
+Aynı kontroller `promote` sırasında **registry tarafından yeniden koşulur**; istemcinin
 gönderdiği bir kapı sonucuna güvenilmez. Kapı geçmezse sürüm `validated` kalır, `promotion`
 tablosuna `rejected` kaydı ve `audit_event`'e `version.promote_rejected` yazılır.
 
@@ -158,6 +169,7 @@ tablosuna `rejected` kaydı ve `audit_event`'e `version.promote_rejected` yazıl
 | M4 | Metrikler (durum dağılımı, deployment, bayat, bloklu), Prometheus | **TAMAM** |
 | M6 | Eval kanıtı (zorunlu alanlar) + imzalı eval (attestation) | **TAMAM** |
 | M7 | Runtime authority: kid rotasyonu, attestation/kapsama, scope grant, OIDC, rollback, bölge/canary, policy, dört göz, webhook, salt-okunur UI | **TAMAM** (219 test, %91 kapsam) |
+| M8 | Hardening: runtime kimlik bağlama, audit/immutability sıkılaştırma, webhook şifreleme, migration defteri, /readyz, Docker, rate/body limit, request-id/OTel, grant audience/verify, TS SDK, canary attest, bölge fallback, onay süresi, audit export, rapor, Hypothesis | **TAMAM** (283 test, %91 kapsam) |
 | M5 | Test katmanları: CLI, gerçek HTTP, eşzamanlılık, CI'da cosign + kapsam eşiği | **TAMAM** |
 
 ## Riskler
