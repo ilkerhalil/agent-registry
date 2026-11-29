@@ -104,6 +104,9 @@ def list_agents(
     principal: PrincipalDep,
     tenant: str | None = Query(default=None),
     owner: str | None = Query(default=None),
+    stale: bool | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
 ):
     require_role(principal, "publisher", "security")
     if tenant:
@@ -112,7 +115,9 @@ def list_agents(
         if len(principal.tenants) != 1:
             raise AuthError("tenant parametresi gerekli", status=400, code="tenant_required")
         tenant = next(iter(principal.tenants))
-    return {"agents": store.list_agents(tenant=tenant, owner=owner)}
+    return service.inventory_page(
+        tenant=tenant, owner=owner, stale=stale, limit=limit, offset=offset
+    )
 
 
 @app.post("/v1/agents/{tenant}/{name}/versions", status_code=201)

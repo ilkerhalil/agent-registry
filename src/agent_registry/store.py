@@ -332,23 +332,54 @@ def insert_audit(
         )
 
 
-def list_agents(tenant: str | None = None, owner: str | None = None) -> list[dict]:
-    sql = """SELECT a.id, a.name, a.tenant, a.owner_team, a.purpose, a.retired_at,
-                    v.semver AS active_version, v.created_at AS active_since
-             FROM agent a
-             LEFT JOIN agent_version v ON v.agent_id = a.id AND v.state = 'active'
-             WHERE 1 = 1"""
+_AGENT_FROM = """FROM agent a
+                 LEFT JOIN agent_version v ON v.agent_id = a.id AND v.state = 'active'"""
+
+
+def _agent_filters(
+    tenant: str | None, owner: str | None, stale: bool | None
+) -> tuple[str, list[Any]]:
+    clauses = ["1 = 1"]
     params: list[Any] = []
     if tenant:
-        sql += " AND a.tenant = %s"
+        clauses.append("a.tenant = %s")
         params.append(tenant)
     if owner:
-        sql += " AND a.owner_team = %s"
+        clauses.append("a.owner_team = %s")
         params.append(owner)
-    sql += " ORDER BY a.tenant, a.name"
+    if stale is True:
+        clauses.append("(v.id IS NOT NULL AND v.state_changed_at < now() - interval '90 days')")
+    elif stale is False:
+        clauses.append("(v.id IS NULL OR v.state_changed_at >= now() - interval '90 days')")
+    return " AND ".join(clauses), params
+
+
+def list_agents(
+    tenant: str | None = None,
+    owner: str | None = None,
+    stale: bool | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict]:
+    where, params = _agent_filters(tenant, owner, stale)
+    sql = f"""SELECT a.id, a.name, a.tenant, a.owner_team, a.purpose, a.retired_at,
+                     v.semver AS active_version, v.created_at AS active_since
+              {_AGENT_FROM}
+              WHERE {where}
+              ORDER BY a.tenant, a.name
+              LIMIT %s OFFSET %s"""
     with connection() as conn, conn.cursor() as cur:
-        cur.execute(sql, params)
+        cur.execute(sql, [*params, limit, offset])
         return cur.fetchall()
+
+
+def count_agents(
+    tenant: str | None = None, owner: str | None = None, stale: bool | None = None
+) -> int:
+    where, params = _agent_filters(tenant, owner, stale)
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(f"SELECT count(*) AS n {_AGENT_FROM} WHERE {where}", params)
+        return cur.fetchone()["n"]
 
 
 def active_scopes_by_team(tenant: str) -> list[dict]:

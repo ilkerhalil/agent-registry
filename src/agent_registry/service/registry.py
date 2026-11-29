@@ -241,5 +241,24 @@ def eval_evidence(tenant: str, name: str, semver: str) -> dict:
     }
 
 
-def inventory(tenant: str | None = None, owner: str | None = None) -> list[dict[str, Any]]:
-    return store.list_agents(tenant=tenant, owner=owner)
+def inventory(
+    tenant: str | None = None,
+    owner: str | None = None,
+    stale: bool | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    return store.list_agents(tenant=tenant, owner=owner, stale=stale, limit=limit, offset=offset)
+
+
+def inventory_page(
+    tenant: str | None = None,
+    owner: str | None = None,
+    stale: bool | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, Any]:
+    return {
+        "agents": inventory(tenant=tenant, owner=owner, stale=stale, limit=limit, offset=offset),
+        "total": store.count_agents(tenant=tenant, owner=owner, stale=stale),
+    }

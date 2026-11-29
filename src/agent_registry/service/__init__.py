@@ -7,6 +7,7 @@ from .registry import (
     create_version,
     eval_evidence,
     inventory,
+    inventory_page,
     register_agent,
     validate_version,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "create_version",
     "eval_evidence",
     "inventory",
+    "inventory_page",
     "load_catalog_data",
     "promote_version",
     "register_agent",
