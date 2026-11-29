@@ -1,5 +1,6 @@
 """Veritabanı bağlantısı, transaction ve şema kurulumu."""
 
+import hashlib
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
@@ -63,12 +64,44 @@ def close_pool() -> None:
 
 
 def init_schema() -> None:
-    """sql/*.sql dosyalarını sırayla uygular (her dosya idempotent olmalı)."""
+    """sql/*.sql dosyalarını sırayla uygular; değişmeyen dosyaları atlar.
+
+    `schema_migration` defteri her dosyanın sha256'sını tutar. Dosya değişirse
+    yeniden uygulanır; aksi hâlde her açılışta constraint/index drop-recreate
+    döngüsü oluşmaz.
+    """
     sql_dir = Path(__file__).resolve().parents[2] / "sql"
-    statements = [p.read_text(encoding="utf-8") for p in sorted(sql_dir.glob("*.sql"))]
-    if not statements:
+    files = sorted(sql_dir.glob("*.sql"))
+    if not files:
         raise RuntimeError(f"şema dosyası bulunamadı: {sql_dir}")
+
     with pool().connection() as conn:
-        for sql in statements:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS schema_migration (
+                   filename   TEXT PRIMARY KEY,
+                   checksum   TEXT NOT NULL,
+                   applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+               )"""
+        )
+        applied = {
+            row["filename"]: row["checksum"]
+            for row in conn.execute("SELECT filename, checksum FROM schema_migration").fetchall()
+        }
+        # Bir dosya değiştiyse sonraki dosyalar da yeniden uygulanır: aksi hâlde
+        # önceki bir dosyanın yeniden koşması sonraki migration'ların etkisini ezer.
+        force = False
+        for path in files:
+            sql = path.read_text(encoding="utf-8")
+            checksum = hashlib.sha256(sql.encode("utf-8")).hexdigest()
+            if applied.get(path.name) == checksum and not force:
+                continue
             conn.execute(sql)
+            conn.execute(
+                """INSERT INTO schema_migration (filename, checksum)
+                   VALUES (%s, %s)
+                   ON CONFLICT (filename) DO UPDATE
+                     SET checksum = EXCLUDED.checksum, applied_at = now()""",
+                (path.name, checksum),
+            )
+            force = True
         conn.commit()
