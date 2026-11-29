@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from agent_registry.config import get_settings
 from agent_registry.manifest import AgentManifest
 
 from .conftest import EVAL, MANIFEST
@@ -132,6 +135,47 @@ def test_canary_version_can_be_attested(client, runtime_client):
 
     assert r.status_code == 200, r.text
     assert r.json()["recorded"] is True
+
+
+@pytest.fixture
+def region_fallback(monkeypatch):
+    monkeypatch.setenv("REGION_FALLBACK", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_region_fallback_serves_the_default_region_when_enabled(client, region_fallback):
+    _register(client)
+    _version(client)
+    _promote(client, region="default")
+
+    body = client.get(f"{BASE}/resolve", params={"region": "us"}).json()
+
+    assert body["version"] == "2.3.1"
+    assert body["region"] == "us"
+    assert body["fallback"] is True
+
+
+def test_region_fallback_attestation_matches_the_default_region(
+    client, runtime_client, region_fallback
+):
+    _register(client)
+    _version(client)
+    _promote(client, region="default")
+
+    r = runtime_client.post(
+        f"{BASE}/attest",
+        json={
+            "version": "2.3.1",
+            "manifest_hash": AgentManifest.model_validate(MANIFEST).sha256(),
+            "env": "prod",
+            "region": "us",
+            "run_id": "fallback-run",
+        },
+    )
+
+    assert r.status_code == 200, r.text
 
 
 def test_canary_weight_is_bounded(client):

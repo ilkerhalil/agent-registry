@@ -63,7 +63,16 @@ def resolve(
     if agent["retired_at"]:
         raise RegistryError(f"{tenant}/{name} is retired", status=404, code="agent_retired")
 
-    version = store.get_active_deployment(agent["id"], env, region)
+    settings = get_settings()
+    active = store.get_active_deployment(agent["id"], env, region)
+    canary = store.get_canary_deployment(agent["id"], env, region)
+    fallback = False
+    if not active and not canary and settings.region_fallback and region != "default":
+        active = store.get_active_deployment(agent["id"], env, "default")
+        canary = store.get_canary_deployment(agent["id"], env, "default")
+        fallback = active is not None or canary is not None
+
+    version = active
     if not version:
         raise RegistryError(
             f"no active version of {tenant}/{name} in {env}/{region}",
@@ -71,7 +80,6 @@ def resolve(
             code="no_active_deployment",
         )
 
-    canary = store.get_canary_deployment(agent["id"], env, region)
     is_canary = False
     if (
         canary
@@ -83,7 +91,6 @@ def resolve(
         version = canary
         is_canary = True
 
-    settings = get_settings()
     signer = get_signer(settings)
     now = datetime.now(UTC)
     expires_at = now + timedelta(seconds=settings.resolve_ttl_seconds)
@@ -121,6 +128,7 @@ def resolve(
             "version": version["semver"],
             "tenant": tenant,
             "canary": is_canary,
+            "fallback": fallback,
         },
         source_ip=source_ip,
     )
@@ -132,6 +140,7 @@ def resolve(
         "env": env,
         "region": region,
         "canary": is_canary,
+        "fallback": fallback,
         "manifest": version["manifest_json"],
         "manifest_hash": version["manifest_hash"],
         "signature": signature,
@@ -163,6 +172,7 @@ def attest(
             raise RegistryError(
                 "a retired agent cannot be attested", status=409, code="agent_retired"
             )
+        settings = get_settings()
         candidates = [
             deployment
             for deployment in (
@@ -171,6 +181,15 @@ def attest(
             )
             if deployment
         ]
+        if not candidates and settings.region_fallback and region != "default":
+            candidates = [
+                deployment
+                for deployment in (
+                    store.get_active_deployment(agent["id"], env, "default"),
+                    store.get_canary_deployment(agent["id"], env, "default"),
+                )
+                if deployment
+            ]
         if not candidates:
             raise RegistryError(
                 f"no active version of {tenant}/{name} in {env}/{region}",

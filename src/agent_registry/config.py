@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     # İstek sertleştirme: gövde üst sınırı ve süreç içi hız sınırı (0 = kapalı).
     max_body_bytes: int = 1_048_576
     rate_limit_per_minute: int = 0
+    # Bölge deployment'ı yoksa `default` bölgesine düş (varsayılan kapalı, fail-closed).
+    region_fallback: bool = False
     # OIDC: HS256 (test/küçük kurulum) veya JWKS (IdP); issuer/audience doğrulanır.
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
