@@ -156,10 +156,10 @@ POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it lo
 GET  /v1/agents?tenant=&owner=&stale=&limit=&offset=  inventory (agents + total)
 GET  /v1/audit?object_type=&object_id=         audit trail
 GET  /metrics                                  Prometheus text format (security role)
-PUT  /v1/catalogs/tools/{name}                 register a tool (publisher/security)
-PUT  /v1/catalogs/models/{name}                register a model
-PUT  /v1/catalogs/teams/{name}                 team, on-call, allowed scopes
-GET  /v1/catalogs/tools|models|teams           read the catalogues
+PUT  /v1/catalogs/tools/{name}?tenant=         register a tool (publisher/security)
+PUT  /v1/catalogs/models/{name}?tenant=        register a model
+PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
+GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + global)
 GET  /v1/catalogs/{tools|models}/{name}/impact which active agents use it
 GET  /healthz
 ```

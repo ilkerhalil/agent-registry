@@ -8,11 +8,11 @@ from ..signers import get_signer
 from .common import _artifact_mismatch, _baseline_eval
 
 
-def load_catalog_data() -> dict:
+def load_catalog_data(tenant: str | None = None) -> dict:
     """Katalogları registry'den okur; boşsa YAML dosyalarına düşer (yerel/CI)."""
-    tools = store.list_tools()
-    models = store.list_models()
-    teams = store.list_teams()
+    tools = store.list_tools(tenant)
+    models = store.list_models(tenant)
+    teams = store.list_teams(tenant)
     if not (tools or models or teams):
         return load_catalogs(get_settings().catalog_dir)
     return {
@@ -29,7 +29,7 @@ def load_catalog_data() -> dict:
 
 def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
     """Terfi kararı için kapıyı sunucu tarafında yeniden koşar (istemciye güvenilmez)."""
-    catalogs = load_catalog_data()
+    catalogs = load_catalog_data(tenant)
     conflicts = store.active_scopes_by_team(tenant)
     baseline = _baseline_eval(version["agent_id"], exclude_version_id=version["id"])
     settings = get_settings()

@@ -397,51 +397,91 @@ def active_scopes_by_team(tenant: str) -> list[dict]:
 # ------------------------------------------------------------------ kataloglar (M2)
 
 
-def upsert_tool(name: str, owner: str, description: str = "") -> None:
+def upsert_tool(tenant: str, name: str, owner: str, description: str = "") -> None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO tool_catalog (name, owner, description) VALUES (%s, %s, %s)
-               ON CONFLICT (name) DO UPDATE
+            """INSERT INTO tool_catalog (tenant, name, owner, description)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (tenant, name) DO UPDATE
                  SET owner = EXCLUDED.owner, description = EXCLUDED.description""",
-            (name, owner, description),
+            (tenant, name, owner, description),
         )
 
 
-def list_tools() -> list[dict]:
+def list_tools(tenant: str | None = None) -> list[dict]:
+    """Kiracıya özel + global araçlar; aynı adda kiracı kaydı globali gölgeler."""
+    if tenant and tenant != "*":
+        sql = """SELECT DISTINCT ON (name) name, owner, description, tenant
+                   FROM tool_catalog
+                  WHERE tenant IN ('*', %s)
+                  ORDER BY name, (tenant = %s) DESC"""
+        params: tuple = (tenant, tenant)
+    else:
+        sql = (
+            "SELECT name, owner, description, tenant FROM tool_catalog "
+            "WHERE tenant = '*' ORDER BY name"
+        )
+        params = ()
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT name, owner, description FROM tool_catalog ORDER BY name")
+        cur.execute(sql, params)
         return cur.fetchall()
 
 
-def upsert_model(name: str, provider: str, note: str = "") -> None:
+def upsert_model(tenant: str, name: str, provider: str, note: str = "") -> None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO model_catalog (name, provider, note) VALUES (%s, %s, %s)
-               ON CONFLICT (name) DO UPDATE
+            """INSERT INTO model_catalog (tenant, name, provider, note)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (tenant, name) DO UPDATE
                  SET provider = EXCLUDED.provider, note = EXCLUDED.note""",
-            (name, provider, note),
+            (tenant, name, provider, note),
         )
 
 
-def list_models() -> list[dict]:
+def list_models(tenant: str | None = None) -> list[dict]:
+    if tenant and tenant != "*":
+        sql = """SELECT DISTINCT ON (name) name, provider, note, tenant
+                   FROM model_catalog
+                  WHERE tenant IN ('*', %s)
+                  ORDER BY name, (tenant = %s) DESC"""
+        params: tuple = (tenant, tenant)
+    else:
+        sql = (
+            "SELECT name, provider, note, tenant FROM model_catalog "
+            "WHERE tenant = '*' ORDER BY name"
+        )
+        params = ()
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT name, provider, note FROM model_catalog ORDER BY name")
+        cur.execute(sql, params)
         return cur.fetchall()
 
 
-def upsert_team(name: str, on_call: str, allowed_scopes: list[str]) -> None:
+def upsert_team(tenant: str, name: str, on_call: str, allowed_scopes: list[str]) -> None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO team_catalog (name, on_call, allowed_scopes) VALUES (%s, %s, %s)
-               ON CONFLICT (name) DO UPDATE
+            """INSERT INTO team_catalog (tenant, name, on_call, allowed_scopes)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (tenant, name) DO UPDATE
                  SET on_call = EXCLUDED.on_call, allowed_scopes = EXCLUDED.allowed_scopes""",
-            (name, on_call, Jsonb(allowed_scopes)),
+            (tenant, name, on_call, Jsonb(allowed_scopes)),
         )
 
 
-def list_teams() -> dict[str, dict]:
+def list_teams(tenant: str | None = None) -> dict[str, dict]:
+    if tenant and tenant != "*":
+        sql = """SELECT DISTINCT ON (name) name, on_call, allowed_scopes, tenant
+                   FROM team_catalog
+                  WHERE tenant IN ('*', %s)
+                  ORDER BY name, (tenant = %s) DESC"""
+        params: tuple = (tenant, tenant)
+    else:
+        sql = (
+            "SELECT name, on_call, allowed_scopes, tenant FROM team_catalog "
+            "WHERE tenant = '*' ORDER BY name"
+        )
+        params = ()
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT name, on_call, allowed_scopes FROM team_catalog ORDER BY name")
+        cur.execute(sql, params)
         return {row["name"]: row for row in cur.fetchall()}
 
 

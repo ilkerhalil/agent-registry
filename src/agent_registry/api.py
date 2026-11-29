@@ -307,6 +307,18 @@ def attest(tenant: str, name: str, body: AttestIn, principal: PrincipalDep):
 # ------------------------------------------------------------------ kataloglar (M2)
 
 
+def _catalog_tenant(principal: Principal, tenant: str | None) -> str:
+    """Yazma/okuma hedefi: açık tenant, yoksa anahtarın tek kiracısı, o da yoksa global."""
+    if tenant:
+        require_tenant(principal, tenant)
+        return tenant
+    if "*" in principal.tenants:
+        return "*"
+    if len(principal.tenants) == 1:
+        return next(iter(principal.tenants))
+    raise AuthError("tenant parametresi gerekli", status=400, code="tenant_required")
+
+
 class ToolIn(BaseModel):
     owner: str = Field(min_length=1)
     description: str = ""
@@ -323,60 +335,88 @@ class TeamIn(BaseModel):
 
 
 @app.put("/v1/catalogs/tools/{name}")
-def upsert_tool(name: str, body: ToolIn, principal: PrincipalDep):
+def upsert_tool(
+    name: str,
+    body: ToolIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
     require_role(principal, "publisher", "security")
-    store.upsert_tool(name, body.owner, body.description)
+    target = _catalog_tenant(principal, tenant)
+    store.upsert_tool(target, name, body.owner, body.description)
     store.insert_audit(
         actor=principal.actor,
         action="catalog.tool.upsert",
         object_type="tool",
         object_id=name,
-        detail={"owner": body.owner},
+        detail={"owner": body.owner, "tenant": target},
     )
-    return {"name": name, "owner": body.owner, "description": body.description}
+    return {
+        "tenant": target,
+        "name": name,
+        "owner": body.owner,
+        "description": body.description,
+    }
 
 
 @app.put("/v1/catalogs/models/{name}")
-def upsert_model(name: str, body: ModelIn, principal: PrincipalDep):
+def upsert_model(
+    name: str,
+    body: ModelIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
     require_role(principal, "publisher", "security")
-    store.upsert_model(name, body.provider, body.note)
+    target = _catalog_tenant(principal, tenant)
+    store.upsert_model(target, name, body.provider, body.note)
     store.insert_audit(
         actor=principal.actor,
         action="catalog.model.upsert",
         object_type="model",
         object_id=name,
-        detail={"provider": body.provider},
+        detail={"provider": body.provider, "tenant": target},
     )
-    return {"name": name, "provider": body.provider, "note": body.note}
+    return {"tenant": target, "name": name, "provider": body.provider, "note": body.note}
 
 
 @app.put("/v1/catalogs/teams/{name}")
-def upsert_team(name: str, body: TeamIn, principal: PrincipalDep):
+def upsert_team(
+    name: str,
+    body: TeamIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
     require_role(principal, "publisher", "security")
-    store.upsert_team(name, body.on_call, body.allowed_scopes)
+    target = _catalog_tenant(principal, tenant)
+    store.upsert_team(target, name, body.on_call, body.allowed_scopes)
     store.insert_audit(
         actor=principal.actor,
         action="catalog.team.upsert",
         object_type="team",
         object_id=name,
-        detail={"on_call": body.on_call, "scopes": body.allowed_scopes},
+        detail={"on_call": body.on_call, "scopes": body.allowed_scopes, "tenant": target},
     )
-    return {"name": name, "on_call": body.on_call, "allowed_scopes": body.allowed_scopes}
+    return {
+        "tenant": target,
+        "name": name,
+        "on_call": body.on_call,
+        "allowed_scopes": body.allowed_scopes,
+    }
 
 
 @app.get("/v1/catalogs/tools")
-def get_tools(principal: PrincipalDep):
-    return {"tools": store.list_tools()}
+def get_tools(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    return {"tools": store.list_tools(_catalog_tenant(principal, tenant))}
 
 
 @app.get("/v1/catalogs/models")
-def get_models(principal: PrincipalDep):
-    return {"models": store.list_models()}
+def get_models(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    return {"models": store.list_models(_catalog_tenant(principal, tenant))}
 
 
 @app.get("/v1/catalogs/teams")
-def get_teams(principal: PrincipalDep):
-    return {"teams": store.list_teams()}
+def get_teams(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    return {"teams": store.list_teams(_catalog_tenant(principal, tenant))}
 
 
 @app.get("/v1/catalogs/{kind}/{name}/impact")
