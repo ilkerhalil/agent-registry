@@ -1,0 +1,70 @@
+"""İstek gövdeleri."""
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from ..manifest import AgentManifest
+
+
+class AgentCreate(BaseModel):
+    name: str
+    tenant: str
+    owner_team: str
+    purpose: str = Field(min_length=10)
+    criticality: str = "standard"
+    data_classification: str = "internal"
+
+
+class VersionCreate(BaseModel):
+    manifest: AgentManifest
+    git_commit: str | None = None
+
+
+# Eval gövdesi bilinçli olarak ham dict: kanıt kuralları eval_result.py'de tek yerde
+# yaşıyor. Pydantic modeli kullanınca `dataset_hash` gibi alanlar sessizce düşüyordu.
+
+
+class PromoteIn(BaseModel):
+    env: str = "prod"
+    region: str = "default"
+    canary_weight: int = Field(default=0, ge=0, le=100)
+
+
+class AttestIn(BaseModel):
+    version: str = Field(min_length=1)
+    manifest_hash: str = Field(min_length=1)
+    env: str = "prod"
+    region: str = "default"
+    run_id: str = Field(min_length=1, max_length=200)
+
+
+class GrantVerifyIn(BaseModel):
+    token: str = Field(min_length=1)
+    audience: str | None = None
+
+
+class ToolIn(BaseModel):
+    owner: str = Field(min_length=1)
+    description: str = ""
+
+
+class ModelIn(BaseModel):
+    provider: str = Field(min_length=1)
+    note: str = ""
+
+
+class TeamIn(BaseModel):
+    on_call: str = Field(min_length=1)
+    allowed_scopes: list[str] = Field(default_factory=list)
+
+
+class PolicyIn(BaseModel):
+    rules: dict[str, Any]
+
+
+class WebhookIn(BaseModel):
+    url: str = Field(min_length=1)
+    secret: str = Field(min_length=16)
+    events: list[str] = Field(default_factory=list)
+    active: bool = True

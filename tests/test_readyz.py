@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from agent_registry import api
+from agent_registry.api import routes_core
 
 
 def test_readyz_reports_ok_when_the_database_answers(anon_client):
@@ -16,7 +16,7 @@ def test_readyz_reports_unavailable_when_the_database_fails(anon_client, monkeyp
     def broken():
         raise RuntimeError("database down")
 
-    monkeypatch.setattr(api, "ping", broken)
+    monkeypatch.setattr(routes_core, "ping", broken)
 
     r = anon_client.get("/readyz")
 

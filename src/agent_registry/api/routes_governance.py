@@ -1,0 +1,163 @@
+"""Katalog, policy ve webhook uçları."""
+
+from fastapi import APIRouter, Query
+
+from .. import service, store
+from ..auth import require_role
+from ..service import RegistryError
+from .deps import PrincipalDep, catalog_tenant
+from .schemas import ModelIn, PolicyIn, TeamIn, ToolIn, WebhookIn
+
+router = APIRouter()
+
+
+@router.put("/v1/catalogs/tools/{name}")
+def upsert_tool(
+    name: str,
+    body: ToolIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "publisher", "security")
+    target = catalog_tenant(principal, tenant)
+    store.upsert_tool(target, name, body.owner, body.description)
+    store.insert_audit(
+        actor=principal.actor,
+        action="catalog.tool.upsert",
+        object_type="tool",
+        object_id=name,
+        detail={"owner": body.owner, "tenant": target},
+    )
+    return {
+        "tenant": target,
+        "name": name,
+        "owner": body.owner,
+        "description": body.description,
+    }
+
+
+@router.put("/v1/catalogs/models/{name}")
+def upsert_model(
+    name: str,
+    body: ModelIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "publisher", "security")
+    target = catalog_tenant(principal, tenant)
+    store.upsert_model(target, name, body.provider, body.note)
+    store.insert_audit(
+        actor=principal.actor,
+        action="catalog.model.upsert",
+        object_type="model",
+        object_id=name,
+        detail={"provider": body.provider, "tenant": target},
+    )
+    return {"tenant": target, "name": name, "provider": body.provider, "note": body.note}
+
+
+@router.put("/v1/catalogs/teams/{name}")
+def upsert_team(
+    name: str,
+    body: TeamIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "publisher", "security")
+    target = catalog_tenant(principal, tenant)
+    store.upsert_team(target, name, body.on_call, body.allowed_scopes)
+    store.insert_audit(
+        actor=principal.actor,
+        action="catalog.team.upsert",
+        object_type="team",
+        object_id=name,
+        detail={"on_call": body.on_call, "scopes": body.allowed_scopes, "tenant": target},
+    )
+    return {
+        "tenant": target,
+        "name": name,
+        "on_call": body.on_call,
+        "allowed_scopes": body.allowed_scopes,
+    }
+
+
+@router.get("/v1/catalogs/tools")
+def get_tools(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
+    return {"tools": store.list_tools(catalog_tenant(principal, tenant))}
+
+
+@router.get("/v1/catalogs/models")
+def get_models(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
+    return {"models": store.list_models(catalog_tenant(principal, tenant))}
+
+
+@router.get("/v1/catalogs/teams")
+def get_teams(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
+    return {"teams": store.list_teams(catalog_tenant(principal, tenant))}
+
+
+@router.put("/v1/policies/{name}")
+def upsert_policy(
+    name: str,
+    body: PolicyIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "security")
+    target = catalog_tenant(principal, tenant)
+    return service.upsert_policy(tenant=target, name=name, rules=body.rules, actor=principal.actor)
+
+
+@router.get("/v1/policies")
+def list_policies(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "security")
+    return {"policies": service.list_policies(catalog_tenant(principal, tenant))}
+
+
+@router.put("/v1/webhooks/{name}")
+def upsert_webhook(
+    name: str,
+    body: WebhookIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "security")
+    target = catalog_tenant(principal, tenant)
+    return service.upsert_webhook(
+        tenant=target,
+        name=name,
+        url=body.url,
+        secret=body.secret,
+        events=body.events,
+        active=body.active,
+        actor=principal.actor,
+    )
+
+
+@router.get("/v1/webhooks")
+def list_webhooks(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "security")
+    return {"webhooks": service.list_webhooks(catalog_tenant(principal, tenant))}
+
+
+@router.get("/v1/catalogs/{kind}/{name}/impact")
+def catalog_impact(
+    kind: str,
+    name: str,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    """Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?"""
+    require_role(principal, "publisher", "security")
+    if kind not in ("tools", "models"):
+        raise RegistryError("unknown catalogue kind", status=404, code="unknown_catalog")
+    target = catalog_tenant(principal, tenant)
+    return {
+        "kind": kind,
+        "name": name,
+        "tenant": target,
+        "agents": store.agent_versions_using(kind, name, target),
+    }
