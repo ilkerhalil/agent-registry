@@ -134,6 +134,11 @@ Interactive API docs: <http://127.0.0.1:8100/docs>
 Every endpoint except `/healthz` requires `Authorization: Bearer <key>`. The actor and its roles come
 from the key, never from a client-supplied header.
 
+For an Identity Provider, set `OIDC_ISSUER`, `OIDC_AUDIENCE` and either `OIDC_JWKS_URL` or
+`OIDC_HS256_SECRET`; the `sub`, `roles` and `tenants` claims become the principal. Behind a trusted
+mTLS-terminating proxy, `TRUST_CLIENT_CERT_HEADER=true` accepts
+`X-Client-Cert-Subject/Roles/Tenants` — the proxy must overwrite those headers.
+
 ### Endpoints
 
 ```

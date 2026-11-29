@@ -37,7 +37,18 @@ class Settings(BaseSettings):
     # Yeni sürümün eval başarı oranı, aktif sürümün altına bu kadar düşemez.
     eval_max_regression: float = 0.02
     eval_require_attestation: bool = False
+    # OIDC: HS256 (test/küçük kurulum) veya JWKS (IdP); issuer/audience doğrulanır.
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_jwks_url: str | None = None
+    oidc_hs256_secret: str | None = None
+    # Yalnız güvenilen TLS sonlandırıcı arkasında: istemci sertifikası başlıkları.
+    trust_client_cert_header: bool = False
     api_keys: dict[str, ApiKey] = Field(default_factory=dict, validation_alias="REGISTRY_API_KEYS")
+
+    @property
+    def oidc_enabled(self) -> bool:
+        return bool(self.oidc_issuer or self.oidc_jwks_url or self.oidc_hs256_secret)
 
 
 @lru_cache

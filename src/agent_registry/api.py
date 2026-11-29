@@ -8,7 +8,15 @@ from psycopg.errors import IntegrityError
 from pydantic import BaseModel, Field
 
 from . import service, store
-from .auth import AuthError, Principal, authenticate, require_role, require_tenant
+from .auth import (
+    AuthError,
+    Principal,
+    authenticate,
+    principal_from_client_cert,
+    require_role,
+    require_tenant,
+)
+from .config import get_settings
 from .manifest import AgentManifest
 from .service import RegistryError
 
@@ -40,10 +48,21 @@ class PromoteIn(BaseModel):
     env: str = "prod"
 
 
-def _principal(authorization: str | None = Header(default=None)) -> Principal:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise AuthError("Bearer API key required")
-    return authenticate(authorization.removeprefix("Bearer ").strip())
+def _principal(
+    authorization: str | None = Header(default=None),
+    x_client_cert_subject: str | None = Header(default=None),
+    x_client_cert_roles: str | None = Header(default=None),
+    x_client_cert_tenants: str | None = Header(default=None),
+) -> Principal:
+    if authorization and authorization.startswith("Bearer "):
+        return authenticate(authorization.removeprefix("Bearer ").strip())
+    if x_client_cert_subject and get_settings().trust_client_cert_header:
+        return principal_from_client_cert(
+            x_client_cert_subject,
+            x_client_cert_roles or "",
+            x_client_cert_tenants or "",
+        )
+    raise AuthError("Bearer API key required")
 
 
 PrincipalDep = Annotated[Principal, Depends(_principal)]

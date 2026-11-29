@@ -32,9 +32,9 @@ def cmd_init_db(_args) -> int:
 
 def cmd_serve(args) -> int:
     settings = get_settings()
-    if not settings.api_keys:
+    if not settings.api_keys and not settings.oidc_enabled:
         print(
-            "error: REGISTRY_API_KEYS is not set; "
+            "error: neither REGISTRY_API_KEYS nor OIDC is configured; "
             "the server refuses to start without authentication",
             file=sys.stderr,
         )
