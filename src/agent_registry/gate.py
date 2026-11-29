@@ -61,6 +61,9 @@ def run_gate(
     require_attestation: bool = False,
     conflict_error: str | None = None,
     artifact_error: str | None = None,
+    policy_problems: list[str] | None = None,
+    policy_hash: str | None = None,
+    policy_evaluated: bool = False,
 ) -> list[Check]:
     checks: list[Check] = []
 
@@ -193,6 +196,17 @@ def run_gate(
                 "scope_conflict",
                 not clashes,
                 f"conflict: {clashes}" if clashes else "no conflict",
+            )
+        )
+
+    # 8 — policy-as-code: kiracı/global aktif politikalar
+    # Yalnız politika tanımlıysa eklenir; tanımsızken kontrol sayısı değişmez.
+    if policy_evaluated:
+        checks.append(
+            Check(
+                "policy",
+                not policy_problems,
+                "; ".join(policy_problems or []) or f"ok ({policy_hash})",
             )
         )
 

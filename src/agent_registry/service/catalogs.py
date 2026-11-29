@@ -4,6 +4,7 @@ from .. import store
 from ..config import get_settings
 from ..gate import gate_passed, load_catalogs, run_gate
 from ..manifest import AgentManifest
+from ..policy import combined_hash, evaluate
 from ..signers import get_signer
 from .common import _artifact_mismatch, _baseline_eval
 
@@ -33,6 +34,16 @@ def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
     conflicts = store.active_scopes_by_team(tenant)
     baseline = _baseline_eval(version["agent_id"], exclude_version_id=version["id"])
     settings = get_settings()
+
+    policies = store.list_policies(tenant)
+    agent = store.get_agent(tenant, manifest.agent)
+    policy_problems: list[str] = []
+    for policy in policies:
+        policy_problems.extend(evaluate(policy["rules"], manifest, agent))
+    require_attestation = settings.eval_require_attestation or any(
+        bool(policy["rules"].get("require_attestation")) for policy in policies
+    )
+
     return run_gate(
         manifest,
         version.get("eval_result"),
@@ -41,8 +52,11 @@ def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
         baseline=baseline,
         max_regression=settings.eval_max_regression,
         signer=get_signer(settings),
-        require_attestation=settings.eval_require_attestation,
+        require_attestation=require_attestation,
         artifact_error=_artifact_mismatch(version),
+        policy_problems=policy_problems,
+        policy_hash=combined_hash(policies),
+        policy_evaluated=bool(policies),
     )
 
 

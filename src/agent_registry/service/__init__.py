@@ -3,6 +3,7 @@
 from .catalogs import load_catalog_data
 from .common import RegistryError
 from .lifecycle import promote_version, retire_agent, rollback_version, transition
+from .policies import list_policies, upsert_policy
 from .registry import (
     create_version,
     eval_evidence,
@@ -21,6 +22,7 @@ __all__ = [
     "eval_evidence",
     "inventory",
     "inventory_page",
+    "list_policies",
     "load_catalog_data",
     "promote_version",
     "register_agent",
@@ -28,5 +30,6 @@ __all__ = [
     "rollback_version",
     "resolve",
     "transition",
+    "upsert_policy",
     "validate_version",
 ]

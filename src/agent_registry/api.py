@@ -419,6 +419,28 @@ def get_teams(principal: PrincipalDep, tenant: str | None = Query(default=None))
     return {"teams": store.list_teams(_catalog_tenant(principal, tenant))}
 
 
+class PolicyIn(BaseModel):
+    rules: dict[str, Any]
+
+
+@app.put("/v1/policies/{name}")
+def upsert_policy(
+    name: str,
+    body: PolicyIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "security")
+    target = _catalog_tenant(principal, tenant)
+    return service.upsert_policy(tenant=target, name=name, rules=body.rules, actor=principal.actor)
+
+
+@app.get("/v1/policies")
+def list_policies(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "security")
+    return {"policies": service.list_policies(_catalog_tenant(principal, tenant))}
+
+
 @app.get("/v1/catalogs/{kind}/{name}/impact")
 def catalog_impact(kind: str, name: str, principal: PrincipalDep):
     """Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?"""

@@ -90,7 +90,7 @@ def _clean():
     with pool().connection() as conn:
         conn.execute(
             "TRUNCATE runtime_attestation, audit_event, dependency, promotion, deployment, "
-            "agent_version, agent, tool_catalog, model_catalog, team_catalog "
+            "agent_version, agent, tool_catalog, model_catalog, team_catalog, policy "
             "RESTART IDENTITY CASCADE"
         )
         conn.commit()

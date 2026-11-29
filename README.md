@@ -161,6 +161,8 @@ PUT  /v1/catalogs/models/{name}?tenant=        register a model
 PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
 GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + global)
 GET  /v1/catalogs/{tools|models}/{name}/impact which active agents use it
+PUT  /v1/policies/{name}?tenant=               policy-as-code rules (security)
+GET  /v1/policies?tenant=                      active policies
 GET  /healthz
 ```
 
