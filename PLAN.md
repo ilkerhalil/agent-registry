@@ -93,7 +93,8 @@ POST /v1/agents/{name}/versions/{v}:validate eval sonucunu kaydet + doğrula
 POST /v1/agents/{name}/versions/{v}:promote  sunucuda kapıyı yeniden koşarak terfi
 POST /v1/agents/{name}/versions/{v}:deprecate
 POST /v1/agents/{name}/versions/{v}:retire
-GET  /v1/agents/{name}/resolve?env=prod      runtime çözümleme (imzalı)
+GET  /v1/agents/{tenant}/{name}/resolve?env=prod  runtime çözümleme (imzalı, audit'li)
+POST /v1/agents/{tenant}/{name}/attest            runtime yüklediği sürümü bildirir
 GET  /v1/agents?tenant=&stale=&owner=        envanter
 GET  /v1/audit?object=...                    denetim izi
 GET  /healthz

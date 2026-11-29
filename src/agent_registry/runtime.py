@@ -15,6 +15,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -62,6 +63,29 @@ def _default_fetch(url: str, api_key: str, timeout: float) -> dict:
         raise ResolutionError("registry response is not JSON") from exc
 
 
+def _default_post(url: str, api_key: str, body: dict, timeout: float) -> dict:
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "ignore")[:200]
+        raise ResolutionError(f"registry {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ResolutionError(f"registry unreachable: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ResolutionError("registry response is not JSON") from exc
+
+
 class AgentRuntime:
     """Registry'den imzalı manifest çözer; doğrulanmayan manifesti vermez.
 
@@ -90,6 +114,7 @@ class AgentRuntime:
         verifier: Signer | None = None,
         signing_keys: dict[str, str] | None = None,
         key_id: str | None = None,
+        post: Callable[[str, str, dict, float], dict] | None = None,
     ) -> None:
         if verifier is None and not signing_key and not signing_keys:
             raise ResolutionError("verification key cannot be empty")
@@ -112,6 +137,7 @@ class AgentRuntime:
         self.timeout = timeout
         self.cache_dir = Path(cache_dir) if cache_dir else Path.home() / ".cache" / "agent-registry"
         self._fetch = fetch or _default_fetch
+        self._post = post or _default_post
 
     # -- genel ---------------------------------------------------------------
 
@@ -130,6 +156,17 @@ class AgentRuntime:
         agent = self._verify(payload, expected_agent=name, expected_env=env)
         self._write_cache(name, env, payload)
         return agent
+
+    def attest(self, agent: ResolvedAgent, run_id: str | None = None) -> dict:
+        """Yüklenen sürümü registry'ye bildirir; kapsama metriği buradan beslenir."""
+        run_id = run_id or uuid.uuid4().hex
+        body = {
+            "version": agent.version,
+            "manifest_hash": agent.manifest_hash,
+            "env": agent.env,
+            "run_id": run_id,
+        }
+        return self._post(self._attest_url(agent.agent), self._api_key, body, self.timeout)
 
     def clear_cache(self, name: str, env: str = "prod") -> None:
         self._cache_path(name, env).unlink(missing_ok=True)
@@ -232,4 +269,10 @@ class AgentRuntime:
         return (
             f"{self.base_url}/v1/agents/{urllib.parse.quote(self.tenant, safe='')}"
             f"/{urllib.parse.quote(name, safe='')}/resolve?env={urllib.parse.quote(env, safe='')}"
+        )
+
+    def _attest_url(self, name: str) -> str:
+        return (
+            f"{self.base_url}/v1/agents/{urllib.parse.quote(self.tenant, safe='')}"
+            f"/{urllib.parse.quote(name, safe='')}/attest"
         )

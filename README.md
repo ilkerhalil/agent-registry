@@ -144,6 +144,7 @@ POST /v1/agents/{tenant}/{name}/versions/{v}:promote
 POST /v1/agents/{tenant}/{name}/versions/{v}:deprecate
 POST /v1/agents/{tenant}/{name}/versions/{v}:retire
 GET  /v1/agents/{tenant}/{name}/resolve?env=   signed resolve for the runtime
+POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
 GET  /v1/agents?tenant=&owner=                 inventory
 GET  /v1/audit?object_type=&object_id=         audit trail
 GET  /metrics                                  Prometheus text format (security role)

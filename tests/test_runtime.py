@@ -155,3 +155,33 @@ def test_no_cache_and_registry_down_fails(tmp_path):
 
     with pytest.raises(ResolutionError, match="no cached copy"):
         make_runtime(tmp_path, offline).resolve("claim-triage")
+
+
+def test_attest_reports_the_resolved_version(tmp_path):
+    calls: dict = {}
+
+    def fake_post(url, key, body, timeout):
+        calls.update(url=url, body=body)
+        return {"recorded": True}
+
+    runtime = AgentRuntime(
+        base_url="http://registry.test",
+        api_key="runtime-denizbank",
+        signing_key=KEY,
+        tenant=TENANT,
+        cache_dir=tmp_path,
+        fetch=lambda url, key, timeout: make_payload(),
+        post=fake_post,
+    )
+    agent = runtime.resolve("claim-triage")
+
+    result = runtime.attest(agent, run_id="run-1")
+
+    assert result == {"recorded": True}
+    assert calls["url"] == f"http://registry.test/v1/agents/{TENANT}/claim-triage/attest"
+    assert calls["body"] == {
+        "version": "2.3.1",
+        "manifest_hash": agent.manifest_hash,
+        "env": "prod",
+        "run_id": "run-1",
+    }

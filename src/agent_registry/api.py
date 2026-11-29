@@ -222,7 +222,29 @@ def resolve(
 ):
     require_role(principal, "runtime", "publisher")
     require_tenant(principal, tenant)
-    return service.resolve(tenant=tenant, name=name, env=env)
+    return service.resolve(tenant=tenant, name=name, env=env, actor=principal.actor)
+
+
+class AttestIn(BaseModel):
+    version: str = Field(min_length=1)
+    manifest_hash: str = Field(min_length=1)
+    env: str = "prod"
+    run_id: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/v1/agents/{tenant}/{name}/attest")
+def attest(tenant: str, name: str, body: AttestIn, principal: PrincipalDep):
+    require_role(principal, "runtime")
+    require_tenant(principal, tenant)
+    return service.attest(
+        tenant=tenant,
+        name=name,
+        env=body.env,
+        version=body.version,
+        manifest_hash=body.manifest_hash,
+        run_id=body.run_id,
+        actor=principal.actor,
+    )
 
 
 # ------------------------------------------------------------------ kataloglar (M2)
@@ -325,6 +347,13 @@ def metrics(principal: PrincipalDep):
         "# TYPE agent_registry_stale_active_versions gauge",
         "# HELP agent_registry_blocked_versions_total Blocked versions",
         "# TYPE agent_registry_blocked_versions_total gauge",
+        "# HELP agent_registry_resolves_total Resolve calls by env",
+        "# TYPE agent_registry_resolves_total counter",
+        "# HELP agent_registry_attestations_total Runtime attestations in the last 24h",
+        "# TYPE agent_registry_attestations_total gauge",
+        "# HELP agent_registry_runtime_coverage_ratio "
+        "Share of active deployments attested in the last 24h",
+        "# TYPE agent_registry_runtime_coverage_ratio gauge",
     ]
     for tenant in tenants or [None]:
         snap = store.metrics_snapshot(tenant)
@@ -349,6 +378,21 @@ def metrics(principal: PrincipalDep):
             lines.append(f"agent_registry_agents_total {snap['agents']}")
             lines.append(f"agent_registry_stale_active_versions {snap['stale_active']}")
             lines.append(f"agent_registry_blocked_versions_total {snap['blocked']}")
+
+        resolves = store.resolve_counts(tenant)
+        for env, count in sorted(resolves.items()):
+            suffix = f'env="{env}",{label}' if label else f'env="{env}"'
+            lines.append(f"agent_registry_resolves_total{{{suffix}}} {count}")
+
+        coverage = store.coverage_snapshot(tenant)
+        if tenant:
+            lines.append(f"agent_registry_attestations_total{{{label}}} {coverage['attestations']}")
+            lines.append(
+                f"agent_registry_runtime_coverage_ratio{{{label}}} {coverage['coverage_ratio']:.4f}"
+            )
+        else:
+            lines.append(f"agent_registry_attestations_total {coverage['attestations']}")
+            lines.append(f"agent_registry_runtime_coverage_ratio {coverage['coverage_ratio']:.4f}")
     return PlainTextResponse("\n".join(lines) + "\n")
 
 

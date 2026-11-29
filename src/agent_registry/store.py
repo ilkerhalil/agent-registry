@@ -186,6 +186,77 @@ def stop_deployments(version_id: int) -> None:
         )
 
 
+def insert_attestation(
+    *,
+    agent_id: int,
+    version_id: int,
+    tenant: str,
+    env: str,
+    region: str,
+    manifest_hash: str,
+    run_id: str,
+    reported_by: str,
+) -> dict | None:
+    """run_id tekildir; aynı çalıştırma tekrar bildirilirse None döner."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO runtime_attestation
+                 (agent_id, version_id, tenant, env, region, manifest_hash, run_id, reported_by)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (run_id) DO NOTHING
+               RETURNING id, reported_at""",
+            (agent_id, version_id, tenant, env, region, manifest_hash, run_id, reported_by),
+        )
+        return cur.fetchone()
+
+
+def coverage_snapshot(tenant: str | None = None, hours: int = 24) -> dict:
+    """Son `hours` saatte attest edilen aktif deployment oranı."""
+    tenant_filter = " AND a.tenant = %s" if tenant else ""
+    params: list[Any] = [tenant] if tenant else []
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"""SELECT count(*) AS n
+                  FROM deployment d JOIN agent a ON a.id = d.agent_id
+                 WHERE d.status = 'active' AND a.retired_at IS NULL{tenant_filter}""",
+            params,
+        )
+        active = cur.fetchone()["n"]
+
+        cur.execute(
+            f"""SELECT count(*) AS total,
+                       count(DISTINCT (r.agent_id, r.env)) AS covered
+                  FROM runtime_attestation r JOIN agent a ON a.id = r.agent_id
+                 WHERE r.reported_at > now() - (%s * interval '1 hour'){tenant_filter}""",
+            [hours, *params],
+        )
+        row = cur.fetchone()
+
+    covered = row["covered"] or 0
+    return {
+        "active_deployments": active,
+        "attested_deployments": covered,
+        "attestations": row["total"] or 0,
+        "coverage_ratio": (covered / active) if active else 0.0,
+    }
+
+
+def resolve_counts(tenant: str | None = None) -> dict[str, int]:
+    """Audit'teki `version.resolve` olaylarını ortama göre sayar."""
+    sql = (
+        "SELECT detail->>'env' AS env, count(*) AS n FROM audit_event "
+        "WHERE action = 'version.resolve' AND detail ? 'env'"
+    )
+    params: list[Any] = []
+    if tenant:
+        sql += " AND detail->>'tenant' = %s"
+        params.append(tenant)
+    sql += " GROUP BY 1"
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params)
+        return {row["env"]: row["n"] for row in cur.fetchall()}
+
+
 def insert_dependencies(version_id: int, deps: list[tuple[str, str]]) -> None:
     if not deps:
         return
