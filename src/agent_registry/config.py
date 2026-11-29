@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://registry:registry@127.0.0.1:5433/agentregistry"
     # Gömülü varsayılan anahtar yoktur: boşsa HmacSigner/`serve` fail-closed davranır.
     registry_signing_key: str = ""
+    # Rotasyon: aktif anahtar kimliği + kid -> anahtar eşlemesi (JSON).
+    registry_signing_key_id: str = "default"
+    registry_signing_keys: dict[str, str] = Field(default_factory=dict)
     # "hmac" (varsayılan) veya "cosign"
     signing_backend: Literal["hmac", "cosign"] = "hmac"
     cosign_key_path: str | None = None

@@ -29,16 +29,44 @@ class Signer(Protocol):
 
 
 class HmacSigner:
-    def __init__(self, key: str) -> None:
+    """Aktif anahtarla imzalar; doğrulamada anahtar kimliğine göre anahtar seçer.
+
+    `verify_keys` rotasyon sırasında eski imzaların geçerliliğini korur. Anahtar
+    kimliği taşımayan eski imzalar için tüm anahtarlar sırayla denenir.
+    """
+
+    def __init__(
+        self,
+        key: str,
+        kid: str = "default",
+        verify_keys: dict[str, str] | None = None,
+    ) -> None:
         if not key:
             raise SignerError("signing key cannot be empty")
         self.key = key
+        self.kid = kid
+        keys = dict(verify_keys or {})
+        keys.setdefault(kid, key)
+        self.verify_keys = keys
 
     def sign(self, payload: str) -> str:
-        return signing.sign(payload, self.key)
+        return signing.sign(payload, self.key, kid=self.kid)
 
     def verify(self, payload: str, signature: str) -> None:
-        signing.verify(payload, signature, self.key)
+        kid, _ = signing.parse(signature)
+        if kid is not None:
+            key = self.verify_keys.get(kid)
+            if key is None:
+                raise SignerError(f"unknown signing key id: {kid}")
+            signing.verify(payload, signature, key)
+            return
+        for key in self.verify_keys.values():
+            try:
+                signing.verify(payload, signature, key)
+                return
+            except signing.SignatureError:
+                continue
+        raise SignerError("signature does not match any configured key")
 
 
 class CosignSigner:
@@ -122,11 +150,23 @@ class CosignSigner:
 
 
 def get_signer(settings) -> Signer:
-    """Ayarlara göre imza backend'i."""
+    """Ayarlara göre imza backend'i.
+
+    HMAC'te `REGISTRY_SIGNING_KEYS` (kid -> anahtar) rotasyona izin verir;
+    tekil `REGISTRY_SIGNING_KEY` aktif kimliğin altına yerleştirilir.
+    """
     if settings.signing_backend == "cosign":
         return CosignSigner(
             key_path=settings.cosign_key_path,
             pub_key_path=settings.cosign_pub_key_path,
             password=settings.cosign_password,
         )
-    return HmacSigner(settings.registry_signing_key)
+    active = settings.registry_signing_key_id
+    keys = dict(settings.registry_signing_keys or {})
+    if settings.registry_signing_key:
+        keys.setdefault(active, settings.registry_signing_key)
+    if not keys:
+        raise SignerError("no signing key configured")
+    if active not in keys:
+        raise SignerError(f"active signing key id is not configured: {active}")
+    return HmacSigner(keys[active], kid=active, verify_keys=keys)

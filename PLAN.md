@@ -138,6 +138,8 @@ tablosuna `rejected` kaydı ve `audit_event`'e `version.promote_rejected` yazıl
   arayüzünü üretir.
 - **İmza zorunlu.** `resolve` imzasız/geçersiz manifest döndürmez.
 - **İmza anahtarı ortamdan** (`REGISTRY_SIGNING_KEY`); kodda asla.
+- **Anahtar rotasyonu:** imza `kid` taşır; `REGISTRY_SIGNING_KEYS` eski anahtarları
+  doğrulama kümesinde tutar, `REGISTRY_SIGNING_KEY_ID` imzalayanı seçer.
 - **Registry çökerse** runtime son imzalı kopyayla çalışır (TTL'li) — imzasız asla.
 - **Tenant izolasyonu** servis katmanında: `resolve` yalnız kendi kiracısını çözer.
 - **Audit append-only**: trigger, UPDATE ve DELETE'i reddeder.

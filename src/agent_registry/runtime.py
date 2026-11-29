@@ -81,21 +81,32 @@ class AgentRuntime:
         *,
         base_url: str,
         api_key: str,
-        signing_key: str,
+        signing_key: str = "",
         tenant: str,
         ttl_seconds: int = 300,
         cache_dir: str | Path | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         fetch: Callable[[str, str, float], dict] | None = None,
         verifier: Signer | None = None,
+        signing_keys: dict[str, str] | None = None,
+        key_id: str | None = None,
     ) -> None:
-        if not signing_key and verifier is None:
+        if verifier is None and not signing_key and not signing_keys:
             raise ResolutionError("verification key cannot be empty")
         self.base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._signing_key = signing_key
         # HMAC varsayılan; Cosign gibi asimetrik backend'ler dışarıdan verilir.
-        self._verifier: Signer = verifier or HmacSigner(signing_key)
+        if verifier is not None:
+            self._verifier: Signer = verifier
+        elif signing_keys:
+            # Rotasyon: eski ve yeni anahtarlar birlikte doğrulanır.
+            active = key_id or next(iter(signing_keys))
+            if active not in signing_keys:
+                raise ResolutionError(f"active signing key id is not configured: {active}")
+            self._verifier = HmacSigner(signing_keys[active], kid=active, verify_keys=signing_keys)
+        else:
+            self._verifier = HmacSigner(signing_key)
         self.tenant = tenant
         self.ttl_seconds = ttl_seconds
         self.timeout = timeout
