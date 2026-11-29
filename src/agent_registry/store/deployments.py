@@ -1,0 +1,131 @@
+"""Deployment'lar ve çalışma zamanı attestation'ı."""
+
+from typing import Any
+
+from ..db import connection
+from .common import _one
+
+
+def insert_deployment(
+    *,
+    version_id: int,
+    agent_id: int,
+    env: str,
+    deployed_by: str,
+    config_hash: str | None,
+    region: str = "default",
+    status: str = "active",
+    canary_weight: int = 0,
+) -> dict:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO deployment
+                 (version_id, agent_id, env, region, config_hash, deployed_by,
+                  status, canary_weight)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+               RETURNING id, env, region, status, canary_weight, deployed_at""",
+            (
+                version_id,
+                agent_id,
+                env,
+                region,
+                config_hash,
+                deployed_by,
+                status,
+                canary_weight,
+            ),
+        )
+        return cur.fetchone()
+
+
+def get_active_deployment(agent_id: int, env: str, region: str | None = None) -> dict | None:
+    """Bir ajanın belirli ortam (ve varsa bölge) içindeki aktif sürümü."""
+    region_filter = " AND d.region = %s" if region else ""
+    params: list[Any] = [agent_id, env]
+    if region:
+        params.append(region)
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"""SELECT v.*, d.region, d.canary_weight
+                  FROM deployment d
+                  JOIN agent_version v ON v.id = d.version_id
+                 WHERE d.agent_id = %s AND d.env = %s AND d.status = 'active'
+                   AND v.state NOT IN ('retired', 'blocked'){region_filter}
+                 ORDER BY d.deployed_at DESC
+                 LIMIT 1""",
+            params,
+        )
+        return _one(cur)
+
+
+def get_canary_deployment(agent_id: int, env: str, region: str) -> dict | None:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT v.*, d.region, d.canary_weight
+                 FROM deployment d
+                 JOIN agent_version v ON v.id = d.version_id
+                WHERE d.agent_id = %s AND d.env = %s AND d.region = %s
+                  AND d.status = 'canary'
+                  AND v.state NOT IN ('retired', 'blocked')
+                ORDER BY d.deployed_at DESC
+                LIMIT 1""",
+            (agent_id, env, region),
+        )
+        return _one(cur)
+
+
+def stop_env_deployments(agent_id: int, env: str, region: str | None = None) -> None:
+    """Aynı ortam (ve varsa bölge) içindeki aktif + canary deployment'ları kapatır."""
+    region_filter = " AND region = %s" if region else ""
+    params: list[Any] = [agent_id, env]
+    if region:
+        params.append(region)
+    with connection() as conn, conn.cursor() as cur:
+        sql = (
+            "UPDATE deployment SET status = 'stopped' "
+            "WHERE agent_id = %s AND env = %s AND status IN ('active', 'canary')" + region_filter
+        )
+        cur.execute(sql, params)
+
+
+def stop_canary_deployments(agent_id: int, env: str, region: str) -> None:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE deployment SET status = 'stopped'
+                WHERE agent_id = %s AND env = %s AND region = %s AND status = 'canary'""",
+            (agent_id, env, region),
+        )
+
+
+def stop_deployments(version_id: int) -> None:
+    """Bir sürümün tüm ortamlardaki deployment'larını kapatır."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE deployment SET status = 'stopped' "
+            "WHERE version_id = %s AND status IN ('active', 'canary')",
+            (version_id,),
+        )
+
+
+def insert_attestation(
+    *,
+    agent_id: int,
+    version_id: int,
+    tenant: str,
+    env: str,
+    region: str,
+    manifest_hash: str,
+    run_id: str,
+    reported_by: str,
+) -> dict | None:
+    """run_id tekildir; aynı çalıştırma tekrar bildirilirse None döner."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO runtime_attestation
+                 (agent_id, version_id, tenant, env, region, manifest_hash, run_id, reported_by)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (run_id) DO NOTHING
+               RETURNING id, reported_at""",
+            (agent_id, version_id, tenant, env, region, manifest_hash, run_id, reported_by),
+        )
+        return cur.fetchone()
