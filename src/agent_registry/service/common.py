@@ -1,0 +1,41 @@
+"""Servis katmanının ortak hata tipi ve yardımcıları."""
+
+from .. import store
+from ..artifacts import FileSystemStore
+from ..config import get_settings
+
+
+class RegistryError(Exception):
+    def __init__(self, message: str, status: int = 400, code: str = "registry_error"):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+        self.code = code
+
+
+def _artifact_store() -> FileSystemStore:
+    return FileSystemStore(get_settings().artifact_dir)
+
+
+def _baseline_eval(agent_id: int, exclude_version_id: int | None = None) -> dict | None:
+    """Karşılaştırma tabanı: ajanın aktif sürümünün eval sonucu."""
+    active = store.get_active_version(agent_id)
+    if not active or active["id"] == exclude_version_id:
+        return None
+    result = active.get("eval_result") or {}
+    rate = result.get("success_rate")
+    if rate is None:
+        return None
+    return {"version": active["semver"], "success_rate": float(rate)}
+
+
+def _require_version(tenant: str, name: str, semver: str) -> dict:
+    agent = store.get_agent(tenant, name)
+    if not agent:
+        raise RegistryError(
+            f"{tenant}/{name} is not registered", status=404, code="agent_not_found"
+        )
+    version = store.get_version(agent["id"], semver)
+    if not version:
+        raise RegistryError(f"version not found: {semver}", status=404, code="version_not_found")
+    return version

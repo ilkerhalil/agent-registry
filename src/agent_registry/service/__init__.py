@@ -1,0 +1,20 @@
+"""İş kuralları — public yüzey. Modüller: registry, lifecycle, resolve, catalogs."""
+
+from .catalogs import load_catalog_data
+from .common import RegistryError
+from .lifecycle import promote_version, transition
+from .registry import create_version, inventory, register_agent, validate_version
+from .resolve import build_signed_payload, resolve
+
+__all__ = [
+    "RegistryError",
+    "build_signed_payload",
+    "create_version",
+    "inventory",
+    "load_catalog_data",
+    "promote_version",
+    "register_agent",
+    "resolve",
+    "transition",
+    "validate_version",
+]
