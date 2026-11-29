@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql://registry:registry@127.0.0.1:5433/agentregistry"
-    registry_signing_key: str = "dev-only-change-me"
+    # Gömülü varsayılan anahtar yoktur: boşsa HmacSigner/`serve` fail-closed davranır.
+    registry_signing_key: str = ""
     # "hmac" (varsayılan) veya "cosign"
     signing_backend: Literal["hmac", "cosign"] = "hmac"
     cosign_key_path: str | None = None

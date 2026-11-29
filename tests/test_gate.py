@@ -52,3 +52,12 @@ def test_same_team_overlap_is_not_conflict():
 def test_missing_eval_fails_gate():
     checks = run_gate(MANIFEST, None, CATALOGS)
     assert not gate_passed(checks)
+
+
+def test_unverifiable_conflict_check_fails_closed():
+    checks = run_gate(MANIFEST, EVAL, CATALOGS, conflicts=[], conflict_error="db down")
+    conflict = next(c for c in checks if c.name == "scope_conflict")
+
+    assert not conflict.passed
+    assert "db down" in conflict.detail
+    assert len(checks) == 8

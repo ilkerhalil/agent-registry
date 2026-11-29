@@ -59,6 +59,7 @@ def run_gate(
     max_regression: float = 0.02,
     signer: Signer | None = None,
     require_attestation: bool = False,
+    conflict_error: str | None = None,
 ) -> list[Check]:
     checks: list[Check] = []
 
@@ -172,15 +173,23 @@ def run_gate(
     )
 
     # 7 — kapsam çakışması (başka ekipte aktif aynı kapsam)
-    conflicts = conflicts or []
-    clashes = [
-        f"{c['name']} ({c['owner_team']})"
-        for c in conflicts
-        if c.get("owner_team") != m.owner and set(c.get("scopes") or []) & set(m.data_scopes)
-    ]
-    checks.append(
-        Check("scope_conflict", not clashes, f"conflict: {clashes}" if clashes else "no conflict")
-    )
+    # Kontrol çalıştırılamıyorsa "bilmiyorum" geçti sayılmaz: fail-closed.
+    if conflict_error:
+        checks.append(Check("scope_conflict", False, f"could not verify: {conflict_error}"))
+    else:
+        conflicts = conflicts or []
+        clashes = [
+            f"{c['name']} ({c['owner_team']})"
+            for c in conflicts
+            if c.get("owner_team") != m.owner and set(c.get("scopes") or []) & set(m.data_scopes)
+        ]
+        checks.append(
+            Check(
+                "scope_conflict",
+                not clashes,
+                f"conflict: {clashes}" if clashes else "no conflict",
+            )
+        )
 
     return checks
 

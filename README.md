@@ -307,12 +307,12 @@ eval artifacts, cosign for signatures, Prometheus for metrics.
 ## Tests
 
 ```bash
-uv run pytest                                   # 126 tests; 5 skip when cosign is absent
+uv run pytest                                   # 134 tests; 5 skip when cosign is absent
 uv run pytest --cov=src/agent_registry          # report; CI fails under 80%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
 
-126 tests, 93.1% line coverage, CI green on every push. Deliberately not split by marker:
+134 tests, 91% line coverage, CI green on every push. Deliberately not split by marker:
 
 - **Pure unit** — `manifest`, `signing`, `signers`, `states`, `gate`, `artifacts` with a fake S3 client.
 - **Integration** — everything else against a real Postgres, schema applied per session, tables
@@ -338,7 +338,7 @@ src/agent_registry/
   eval_result.py     eval evidence: required fields, consistency
   eval_attestation.py signed eval results (canonical hash + signature)
   cli.py        serve, init-db, gate, agents
-tests/          126 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          134 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 examples/       demo.py, example manifest + eval result
 catalogs/       tools.yaml, models.yaml, teams.yaml
 ```

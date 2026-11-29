@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from agent_registry import cli
-from agent_registry.config import get_settings
+from agent_registry import cli, store
+from agent_registry.config import Settings, get_settings
+from agent_registry.eval_attestation import build_attestation
+from agent_registry.signers import HmacSigner
 
 from .conftest import EVAL, MANIFEST
 
@@ -32,7 +35,6 @@ def test_gate_passes_for_valid_manifest(tmp_path, capsys):
             str(manifest),
             "--eval-result",
             str(eval_result),
-            "--no-db",
         ]
     )
 
@@ -47,9 +49,7 @@ def test_gate_fails_on_unknown_tool(tmp_path, capsys):
         tmp_path, dict(MANIFEST, tools=["policy_lookup", "yok_arac"]), eval_result=EVAL
     )
 
-    code = cli.main(
-        ["gate", "--manifest", str(manifest), "--eval-result", str(eval_result), "--no-db"]
-    )
+    code = cli.main(["gate", "--manifest", str(manifest), "--eval-result", str(eval_result)])
 
     assert code == 1
     assert "RESULT: FAIL" in capsys.readouterr().out
@@ -65,7 +65,6 @@ def test_gate_json_output_is_machine_readable(tmp_path, capsys):
             str(manifest),
             "--eval-result",
             str(eval_result),
-            "--no-db",
             "--json",
         ]
     )
@@ -78,7 +77,7 @@ def test_gate_json_output_is_machine_readable(tmp_path, capsys):
 def test_gate_without_eval_result_fails(tmp_path, capsys):
     manifest, _ = _files(tmp_path)
 
-    code = cli.main(["gate", "--manifest", str(manifest), "--no-db"])
+    code = cli.main(["gate", "--manifest", str(manifest)])
 
     assert code == 1
     assert "RESULT: FAIL" in capsys.readouterr().out
@@ -129,6 +128,76 @@ def test_serve_refuses_without_api_keys():
         assert cli.main(["serve"]) == 2
     # Ortam değişkeni geri geldikten SONRA önbelleği temizle.
     get_settings.cache_clear()
+
+
+def test_signing_key_has_no_baked_in_default():
+    # Kodsal varsayılan anahtar geri gelirse bu test düşer.
+    assert Settings.model_fields["registry_signing_key"].default == ""
+
+
+def test_serve_refuses_without_signing_key(monkeypatch):
+    settings = SimpleNamespace(
+        api_keys={"test-key": object()},
+        signing_backend="hmac",
+        registry_signing_key="",
+    )
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+
+    assert cli.main(["serve"]) == 2
+
+
+def test_gate_fails_closed_when_db_is_unreachable(tmp_path, capsys, monkeypatch):
+    manifest, eval_result = _files(tmp_path, eval_result=EVAL)
+
+    def unreachable(_tenant):
+        raise RuntimeError("connection refused")
+
+    monkeypatch.setattr(store, "active_scopes_by_team", unreachable)
+
+    code = cli.main(["gate", "--manifest", str(manifest), "--eval-result", str(eval_result)])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "[FAIL] scope_conflict" in out
+    assert "connection refused" in out
+
+
+def test_gate_accepts_signed_eval_without_requiring_attestation(tmp_path, capsys):
+    payload = dict(EVAL)
+    payload["attestation"] = build_attestation(
+        payload, HmacSigner(get_settings().registry_signing_key)
+    )
+    manifest, eval_result = _files(tmp_path, eval_result=payload)
+
+    code = cli.main(["gate", "--manifest", str(manifest), "--eval-result", str(eval_result)])
+
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "[PASS] eval_evidence" in out
+
+
+def test_gate_rejects_signed_eval_from_another_key(tmp_path, capsys):
+    payload = dict(EVAL)
+    payload["attestation"] = build_attestation(payload, HmacSigner("baska-anahtar"))
+    manifest, eval_result = _files(tmp_path, eval_result=payload)
+
+    code = cli.main(["gate", "--manifest", str(manifest), "--eval-result", str(eval_result)])
+
+    assert code == 1
+    assert "[FAIL] eval_evidence" in capsys.readouterr().out
+
+
+def test_no_db_is_explicitly_unverified_and_fails(tmp_path, capsys):
+    manifest, eval_result = _files(tmp_path, eval_result=EVAL)
+
+    code = cli.main(
+        ["gate", "--manifest", str(manifest), "--eval-result", str(eval_result), "--no-db"]
+    )
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "[FAIL] scope_conflict" in out
+    assert "--no-db" in out
 
 
 def test_parser_requires_a_command():

@@ -1,5 +1,6 @@
 import pytest
 
+from agent_registry.signers import HmacSigner, SignerError
 from agent_registry.signing import SignatureError, sign, verify
 
 KEY = "test-key"
@@ -32,3 +33,8 @@ def test_empty_key_rejected():
 def test_malformed_signature_rejected():
     with pytest.raises(SignatureError):
         verify("payload", "deadbeef", KEY)
+
+
+def test_hmac_signer_requires_a_key():
+    with pytest.raises(SignerError):
+        HmacSigner("")

@@ -11,7 +11,7 @@ from . import store
 from .config import get_settings
 from .db import close_pool, init_schema
 from .gate import gate_passed, load_catalogs, run_gate
-from .signers import get_signer
+from .signers import SignerError, get_signer
 
 
 def _load_json_or_yaml(path: str) -> dict:
@@ -30,10 +30,18 @@ def cmd_init_db(_args) -> int:
 
 
 def cmd_serve(args) -> int:
-    if not get_settings().api_keys:
+    settings = get_settings()
+    if not settings.api_keys:
         print(
             "error: REGISTRY_API_KEYS is not set; "
             "the server refuses to start without authentication",
+            file=sys.stderr,
+        )
+        return 2
+    if settings.signing_backend == "hmac" and not settings.registry_signing_key:
+        print(
+            "error: REGISTRY_SIGNING_KEY is not set; "
+            "the server refuses to sign manifests with an empty key",
             file=sys.stderr,
         )
         return 2
@@ -50,19 +58,30 @@ def cmd_gate(args) -> int:
     catalogs = load_catalogs(args.catalog_dir)
 
     conflicts = []
-    if not args.no_db:
+    conflict_error = None
+    if args.no_db:
+        # Açık tercih, ama sonuç yine fail-closed: koşmayan kontrol geçti sayılmaz.
+        conflict_error = "check skipped (--no-db)"
+    else:
         tenant = (manifest or {}).get("tenant")
         if tenant:
             try:
                 conflicts = store.active_scopes_by_team(tenant)
-            except Exception as exc:  # DB yoksa kapı DB'siz koşar ama uyarır
+            except Exception as exc:  # DB yoksa kapı fail-closed kalır
+                conflict_error = str(exc)
                 print(
-                    f"warning: registry unreachable, scope-conflict check skipped ({exc})",
+                    f"error: registry unreachable, scope-conflict check failed ({exc})",
                     file=sys.stderr,
                 )
 
     require_attestation = args.require_attestation or get_settings().eval_require_attestation
-    signer = get_signer(get_settings()) if require_attestation else None
+    try:
+        # İmzalı bir eval, zorunluluk açık olmasa da doğrulanabilmeli. Anahtar
+        # tanımlı değilse imza doğrulanamaz; run_gate bunu eval_evidence
+        # kontrolünde fail-closed olarak raporlar.
+        signer = get_signer(get_settings())
+    except SignerError:
+        signer = None
 
     checks = run_gate(
         manifest,
@@ -71,6 +90,7 @@ def cmd_gate(args) -> int:
         conflicts,
         signer=signer,
         require_attestation=require_attestation,
+        conflict_error=conflict_error,
     )
     ok = gate_passed(checks)
 
@@ -114,7 +134,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--eval-result")
     s.add_argument("--catalog-dir", default="./catalogs")
     s.add_argument("--json", action="store_true")
-    s.add_argument("--no-db", action="store_true", help="skip the scope-conflict check")
+    s.add_argument(
+        "--no-db",
+        action="store_true",
+        help="skip the scope-conflict check (the gate still fails: unverified)",
+    )
     s.add_argument(
         "--require-attestation",
         action="store_true",
