@@ -12,7 +12,13 @@ from ..eval_result import EvalEvidenceError, parse_eval_result
 from ..manifest import AgentManifest
 from ..signers import get_signer
 from ..states import TransitionError, check_transition
-from .common import RegistryError, _artifact_store, _baseline_eval, _require_version
+from .common import (
+    RegistryError,
+    _artifact_mismatch,
+    _artifact_store,
+    _baseline_eval,
+    _require_version,
+)
 
 
 def register_agent(
@@ -213,6 +219,26 @@ def _check_eval_gates(manifest: AgentManifest, eval_result: dict) -> None:
             raise RegistryError(
                 f"required suite failed: {required}", status=422, code="eval_regression"
             )
+
+
+def eval_evidence(tenant: str, name: str, semver: str) -> dict:
+    """Bir sürümün eval özeti + artefakt anahtarı ve doğrulama durumu."""
+    version = _require_version(tenant, name, semver)
+    result = version.get("eval_result")
+    if not result:
+        raise RegistryError(
+            "no eval result recorded for this version", status=404, code="eval_not_found"
+        )
+    return {
+        "agent": name,
+        "tenant": tenant,
+        "version": semver,
+        "suite": version.get("eval_suite"),
+        "eval_result": result,
+        "artifact": version.get("eval_artifact"),
+        "artifact_verified": version.get("eval_artifact") is not None
+        and _artifact_mismatch(version) is None,
+    }
 
 
 def inventory(tenant: str | None = None, owner: str | None = None) -> list[dict[str, Any]]:

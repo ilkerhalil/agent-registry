@@ -60,6 +60,7 @@ def run_gate(
     signer: Signer | None = None,
     require_attestation: bool = False,
     conflict_error: str | None = None,
+    artifact_error: str | None = None,
 ) -> list[Check]:
     checks: list[Check] = []
 
@@ -128,6 +129,10 @@ def run_gate(
                 "; ".join(problems) or f"{rate:.3f} ≥ {m.evals.min_success_rate:.3f}",
             )
         )
+
+    # 2b — saklanan eval sonucu ile içerik adresli artefakt aynı mı?
+    if artifact_error:
+        checks.append(Check("eval_artifact", False, artifact_error))
 
     # 3 — veri kapsamı ⊆ ekip izinleri
     team = _teams(catalogs).get(m.owner)

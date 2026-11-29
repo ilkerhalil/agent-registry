@@ -133,6 +133,13 @@ def create_version(
     )
 
 
+@app.get("/v1/agents/{tenant}/{name}/versions/{semver}/eval")
+def eval_evidence(tenant: str, name: str, semver: str, principal: PrincipalDep):
+    require_role(principal, "publisher", "security")
+    require_tenant(principal, tenant)
+    return service.eval_evidence(tenant=tenant, name=name, semver=semver)
+
+
 @app.post("/v1/agents/{tenant}/{name}/versions/{semver}:validate")
 def validate_version(
     tenant: str,

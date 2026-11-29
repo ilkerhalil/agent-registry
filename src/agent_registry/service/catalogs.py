@@ -5,7 +5,7 @@ from ..config import get_settings
 from ..gate import gate_passed, load_catalogs, run_gate
 from ..manifest import AgentManifest
 from ..signers import get_signer
-from .common import _baseline_eval
+from .common import _artifact_mismatch, _baseline_eval
 
 
 def load_catalog_data() -> dict:
@@ -42,6 +42,7 @@ def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
         max_regression=settings.eval_max_regression,
         signer=get_signer(settings),
         require_attestation=settings.eval_require_attestation,
+        artifact_error=_artifact_mismatch(version),
     )
 
 

@@ -3,7 +3,13 @@
 from .catalogs import load_catalog_data
 from .common import RegistryError
 from .lifecycle import promote_version, retire_agent, rollback_version, transition
-from .registry import create_version, inventory, register_agent, validate_version
+from .registry import (
+    create_version,
+    eval_evidence,
+    inventory,
+    register_agent,
+    validate_version,
+)
 from .resolve import attest, build_signed_payload, resolve
 
 __all__ = [
@@ -11,6 +17,7 @@ __all__ = [
     "attest",
     "build_signed_payload",
     "create_version",
+    "eval_evidence",
     "inventory",
     "load_catalog_data",
     "promote_version",

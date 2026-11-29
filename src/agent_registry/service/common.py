@@ -1,9 +1,10 @@
 """Servis katmanının ortak hata tipi ve yardımcıları."""
 
+import json
 import re
 
 from .. import store
-from ..artifacts import FileSystemStore
+from ..artifacts import ArtifactError, FileSystemStore, canonical_bytes
 from ..config import get_settings
 
 
@@ -17,6 +18,24 @@ class RegistryError(Exception):
 
 def _artifact_store() -> FileSystemStore:
     return FileSystemStore(get_settings().artifact_dir)
+
+
+def _artifact_mismatch(version: dict) -> str | None:
+    """Saklanan eval_result ile içerik adresli artefakt aynı mı? None = sorun yok."""
+    key = version.get("eval_artifact")
+    if not key:
+        return None
+    try:
+        data = _artifact_store().get(key)
+    except ArtifactError as exc:
+        return f"eval artifact is unreadable: {exc}"
+    try:
+        stored = json.loads(data)
+    except json.JSONDecodeError:
+        return "eval artifact is not valid JSON"
+    if canonical_bytes(stored) != canonical_bytes(version.get("eval_result") or {}):
+        return "eval artifact does not match the stored eval result"
+    return None
 
 
 def _baseline_eval(agent_id: int, exclude_version_id: int | None = None) -> dict | None:

@@ -139,6 +139,7 @@ from the key, never from a client-supplied header.
 ```
 POST /v1/agents                                register an agent
 POST /v1/agents/{tenant}/{name}/versions       new immutable version
+GET  /v1/agents/{tenant}/{name}/versions/{v}/eval   eval evidence + artifact
 POST /v1/agents/{tenant}/{name}/versions/{v}:validate
 POST /v1/agents/{tenant}/{name}/versions/{v}:promote
 POST /v1/agents/{tenant}/{name}/versions/{v}:rollback
