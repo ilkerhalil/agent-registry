@@ -109,6 +109,46 @@ def test_rejects_expired_manifest(tmp_path):
         runtime.resolve("claim-triage")
 
 
+def _payload_with_manifest(*, envelope_version: str, manifest: dict) -> dict:
+    """Zarf alanları ile manifest kimliği kasıtlı olarak uyuşmayan imzalı yük."""
+    expires_at = (datetime.now(UTC) + timedelta(seconds=300)).isoformat()
+    manifest_hash = AgentManifest.model_validate(manifest).sha256()
+    body = build_signed_payload(
+        agent="claim-triage",
+        tenant=TENANT,
+        version=envelope_version,
+        env="prod",
+        manifest_hash=manifest_hash,
+        expires_at=expires_at,
+    )
+    return {
+        "agent": "claim-triage",
+        "tenant": TENANT,
+        "version": envelope_version,
+        "env": "prod",
+        "manifest": manifest,
+        "manifest_hash": manifest_hash,
+        "signature": sign(body, KEY),
+        "expires_at": expires_at,
+    }
+
+
+def test_rejects_a_manifest_for_another_agent(tmp_path):
+    other = {**MANIFEST, "agent": "other-agent"}
+    payload = _payload_with_manifest(envelope_version="2.3.1", manifest=other)
+
+    with pytest.raises(ResolutionError, match="manifest identity"):
+        make_runtime(tmp_path, lambda *_: payload).resolve("claim-triage")
+
+
+def test_rejects_a_manifest_for_another_version(tmp_path):
+    other = {**MANIFEST, "version": "2.4.0"}
+    payload = _payload_with_manifest(envelope_version="2.3.1", manifest=other)
+
+    with pytest.raises(ResolutionError, match="manifest identity"):
+        make_runtime(tmp_path, lambda *_: payload).resolve("claim-triage")
+
+
 def test_rejects_other_tenant(tmp_path):
     other = {**MANIFEST, "tenant": "baska-banka"}
     payload = make_payload(manifest=other)

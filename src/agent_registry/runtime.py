@@ -224,6 +224,15 @@ class AgentRuntime:
         if manifest.sha256() != payload["manifest_hash"]:
             raise ResolutionError("manifest hash does not match the hash in the response")
 
+        # Zarf kimliği ile manifest kimliği birbirine bağlı olmalı: aksi hâlde
+        # başka bir ajanın manifesti aynı zarf altında çalıştırılabilir.
+        if (
+            manifest.agent != payload["agent"]
+            or manifest.tenant != payload["tenant"]
+            or manifest.version != payload["version"]
+        ):
+            raise ResolutionError("manifest identity does not match the resolve response")
+
         signed = build_signed_payload(
             agent=payload["agent"],
             tenant=payload["tenant"],
