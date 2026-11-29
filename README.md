@@ -148,6 +148,7 @@ GET  /v1/agents/{tenant}/{name}/versions/{v}/eval   eval evidence + artifact
 POST /v1/agents/{tenant}/{name}/versions/{v}:validate
 POST /v1/agents/{tenant}/{name}/versions/{v}:promote
 POST /v1/agents/{tenant}/{name}/versions/{v}:rollback
+POST /v1/promotions/{id}/approve               second-actor approval (four-eyes)
 POST /v1/agents/{tenant}/{name}/versions/{v}:deprecate
 POST /v1/agents/{tenant}/{name}/versions/{v}:retire
 POST /v1/agents/{tenant}/{name}:retire          retire the whole agent

@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # Yeni sürümün eval başarı oranı, aktif sürümün altına bu kadar düşemez.
     eval_max_regression: float = 0.02
     eval_require_attestation: bool = False
+    # 1 = mevcut davranış; >1 ise terfi pending açılır ve farklı aktörler onaylar.
+    promotion_required_approvals: int = 1
     # OIDC: HS256 (test/küçük kurulum) veya JWKS (IdP); issuer/audience doğrulanır.
     oidc_issuer: str | None = None
     oidc_audience: str | None = None

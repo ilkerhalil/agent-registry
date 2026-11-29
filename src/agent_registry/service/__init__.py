@@ -2,7 +2,14 @@
 
 from .catalogs import load_catalog_data
 from .common import RegistryError
-from .lifecycle import promote_version, retire_agent, rollback_version, transition
+from .lifecycle import (
+    approve_promotion,
+    promote_version,
+    promotion_context,
+    retire_agent,
+    rollback_version,
+    transition,
+)
 from .policies import list_policies, upsert_policy
 from .registry import (
     create_version,
@@ -16,6 +23,7 @@ from .resolve import attest, build_signed_payload, resolve
 
 __all__ = [
     "RegistryError",
+    "approve_promotion",
     "attest",
     "build_signed_payload",
     "create_version",
@@ -25,6 +33,7 @@ __all__ = [
     "list_policies",
     "load_catalog_data",
     "promote_version",
+    "promotion_context",
     "register_agent",
     "retire_agent",
     "rollback_version",

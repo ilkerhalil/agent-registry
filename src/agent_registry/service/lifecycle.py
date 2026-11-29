@@ -1,6 +1,7 @@
 """Terfi ve yaşam döngüsü geçişleri."""
 
 from .. import store
+from ..config import get_settings
 from ..db import transaction
 from ..gate import gate_passed
 from ..manifest import AgentManifest
@@ -18,8 +19,11 @@ def promote_version(
     actor: str,
     env: str = "prod",
     source_ip: str | None = None,
+    force: bool = False,
 ) -> dict:
     rejection: list | None = None
+    pending: dict | None = None
+    required = get_settings().promotion_required_approvals
     with transaction():
         version = _require_version(tenant, name, semver)
         agent = store.get_agent(tenant, name)
@@ -55,6 +59,8 @@ def promote_version(
                 gate_results=_gate_payload(checks),
                 approver=actor,
                 decision="rejected",
+                env=env,
+                requested_by=actor,
             )
             store.insert_audit(
                 actor=actor,
@@ -67,6 +73,29 @@ def promote_version(
                 source_ip=source_ip,
             )
             rejection = checks
+        elif required > 1 and not force:
+            # Dört göz: kapı geçse de terfi, ek onaylar gelene kadar pending kalır.
+            record = store.insert_promotion(
+                from_version=from_version,
+                to_version=version["id"],
+                gate_results=_gate_payload(checks),
+                approver=actor,
+                decision="pending",
+                env=env,
+                requested_by=actor,
+            )
+            store.insert_approval(record["id"], actor)
+            store.insert_audit(
+                actor=actor,
+                action="version.promote_requested",
+                object_type="version",
+                object_id=f"{tenant}/{name}@{semver}",
+                before_hash=before_hash,
+                after_hash=version["manifest_hash"],
+                detail={"env": env, "promotion_id": record["id"], "required": required},
+                source_ip=source_ip,
+            )
+            pending = {"promotion_id": record["id"], "required": required}
         else:
             if env == "prod":
                 if version["state"] != "active":
@@ -95,6 +124,8 @@ def promote_version(
                 gate_results=_gate_payload(checks),
                 approver=actor,
                 decision="approved",
+                env=env,
+                requested_by=actor,
             )
             store.insert_audit(
                 actor=actor,
@@ -111,6 +142,16 @@ def promote_version(
         failures = "; ".join(f"{c.name}: {c.detail}" for c in rejection if not c.passed)
         raise RegistryError(f"gate failed — {failures}", status=409, code="gate_failed")
 
+    if pending is not None:
+        return {
+            "semver": semver,
+            "state": "pending",
+            "env": env,
+            "promotion_id": pending["promotion_id"],
+            "required": pending["required"],
+            "approvals": 1,
+        }
+
     final_state = "active" if env == "prod" or version["state"] == "active" else "candidate"
     return {
         "semver": semver,
@@ -120,6 +161,67 @@ def promote_version(
         "replaced": previous_env["semver"] if previous_env else None,
         "deployment_id": deployment["id"],
     }
+
+
+def promotion_context(promotion_id: int) -> dict:
+    row = store.get_promotion_context(promotion_id)
+    if not row:
+        raise RegistryError(
+            f"promotion not found: {promotion_id}", status=404, code="promotion_not_found"
+        )
+    return row
+
+
+def approve_promotion(*, promotion_id: int, actor: str, source_ip: str | None = None) -> dict:
+    """Pending terfiyi onaylar; yeterli farklı aktörde terfiyi yürütür."""
+    required = get_settings().promotion_required_approvals
+    with transaction():
+        context = promotion_context(promotion_id)
+        if context["decision"] != "pending":
+            raise RegistryError(
+                f"promotion is not pending (current: {context['decision']})",
+                status=409,
+                code="promotion_not_pending",
+            )
+        if actor == context["requested_by"]:
+            raise RegistryError(
+                "the requester cannot approve their own promotion",
+                status=409,
+                code="self_approval",
+            )
+        if store.insert_approval(promotion_id, actor) is None:
+            raise RegistryError(
+                "this actor already approved the promotion",
+                status=409,
+                code="already_approved",
+            )
+        approvals = store.count_approvals(promotion_id)
+        if approvals < required:
+            return {
+                "status": "pending",
+                "promotion_id": promotion_id,
+                "approvals": approvals,
+                "required": required,
+            }
+        promoted = promote_version(
+            tenant=context["tenant"],
+            name=context["name"],
+            semver=context["semver"],
+            actor=actor,
+            env=context["env"],
+            source_ip=source_ip,
+            force=True,
+        )
+        store.set_promotion_decision(promotion_id, "approved")
+        store.insert_audit(
+            actor=actor,
+            action="version.promote_approved",
+            object_type="version",
+            object_id=f"{context['tenant']}/{context['name']}@{context['semver']}",
+            detail={"promotion_id": promotion_id, "approvals": approvals},
+            source_ip=source_ip,
+        )
+    return promoted
 
 
 def retire_agent(*, tenant: str, name: str, actor: str, source_ip: str | None = None) -> dict:
