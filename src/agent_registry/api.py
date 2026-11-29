@@ -3,7 +3,7 @@
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Query
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from psycopg.errors import IntegrityError
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,7 @@ from .auth import (
 from .config import get_settings
 from .manifest import AgentManifest
 from .service import RegistryError
+from .ui import UI_HTML
 
 app = FastAPI(title="Agent Registry", version="0.2.0")
 
@@ -103,6 +104,12 @@ async def _auth_error(_request, exc: AuthError):
 @app.get("/healthz")
 def healthz():
     return {"status": "ok"}
+
+
+@app.get("/ui", response_class=HTMLResponse, include_in_schema=False)
+def ui():
+    """Statik kabuk: veri içermez, çağrıları tarayıcı kullanıcının anahtarıyla yapar."""
+    return HTMLResponse(UI_HTML)
 
 
 @app.post("/v1/agents", status_code=201)
