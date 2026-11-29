@@ -59,7 +59,8 @@ src/agent_registry/
   signers.py     HMAC/Cosign backend'leri
   grants.py      kapsam bazlı kısa ömürlü grant (audience + scopes)
   states.py      yaşam döngüsü geçiş kuralları (tek kaynak)
-  store.py       SQL erişimi — iş kuralı YOK
+  store/         SQL erişimi — iş kuralı YOK (agents · versions · deployments ·
+                 promotions · audit · catalogs · policies · webhooks · metrics)
   service/       iş kuralları: registry · lifecycle · resolve · catalogs · policies · webhooks
   auth.py        API anahtarı · OIDC · proxy mTLS · roller/tenant
   policy.py      policy-as-code değerlendirmesi
@@ -69,7 +70,7 @@ src/agent_registry/
   observability.py request-id · JSON erişim logu · opsiyonel OTel
   runtime.py     istemci SDK: doğrula, grant, önbellek, attest
   ui.py          salt-okunur HTML kabuk
-  api.py         FastAPI uç noktaları (ince katman)
+  api/           FastAPI router'ları (core · runtime · governance · ops) + deps/schemas
   gate.py        CI kapısı: 8 kontrol + (tanımlıysa) policy, DB'den bağımsız
   cli.py         serve · init-db · gate · agents · report · gc-artifacts ·
                  deliver-webhooks · archive-audit · expire-approvals
@@ -91,7 +92,7 @@ uv sync --extra dev
 uv run agent-registry init-db                # şemayı uygular (idempotent)
 cp .env.example .env                         # REGISTRY_API_KEYS dahil
 uv run agent-registry serve --port 8100      # http://127.0.0.1:8100/docs
-uv run pytest                                # 283 test
+uv run pytest                                # 287 test
 uv run ruff format . && uv run ruff check .
 uv run agent-registry gate \
   --manifest examples/claim-triage.manifest.yaml \
@@ -106,12 +107,14 @@ M0–M8 tamam. Yol haritaları: `docs/plans/2026-11-29-feature-roadmap.md` (v0.3
 `docs/plans/2026-11-29-hardening-roadmap.md` (v0.4).
 
 ```
-283 test geçiyor · %91 kapsam · ruff temiz · CI yeşil (kapsam eşiği %90)
+287 test geçiyor · %92 kapsam · ruff + mypy temiz · CI yeşil (kapsam eşiği %90)
 güvenlik: runtime manifest kimlik bağlama · audit TRUNCATE/immutability · webhook Fernet
 üretim: migration defteri · /readyz · Docker+compose · gövde/hız sınırı · request-id/OTel
 runtime: grant audience + /v1/grants/verify · canary attestation · bölge fallback · TS SDK
 yönetişim: deny_models · kritiklik→onay sayısı · onay süresi · audit cursor/export · report
 kalite: Hypothesis · k6 · OpenAPI snapshot · %90 kapsam eşiği
+borç: api/store paketleri · mypy/tsc · Docker build, gerçek webhook alıcısı,
+      JWKS e2e, k6 CI job'u ve OTel extra'sı doğrulandı
 ```
 
 ## Sıradaki işler

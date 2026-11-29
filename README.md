@@ -335,12 +335,12 @@ eval artifacts, cosign for signatures, Prometheus for metrics.
 ## Tests
 
 ```bash
-uv run pytest                                   # 283 tests; 5 skip when cosign is absent
+uv run pytest                                   # 287 tests; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
 
-283 tests, 91% line coverage, CI green on every push. Deliberately not split by marker:
+287 tests, 92% line coverage, CI green on every push. Deliberately not split by marker:
 
 - **Pure unit** — `manifest`, `signing`, `signers`, `states`, `gate`, `artifacts` with a fake S3 client.
 - **Integration** — everything else against a real Postgres, schema applied per session, tables
@@ -355,18 +355,27 @@ COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
 src/agent_registry/
   manifest.py   schema, canonical JSON, sha256
-  signing.py    HMAC-SHA256 sign/verify
+  signing.py    HMAC-SHA256 sign/verify; kid-aware key rotation
   signers.py    signing backends: HMAC, Cosign (Sigstore bundle)
-  store.py      Postgres access (psycopg3, parameterised SQL)
-  service.py    lifecycle rules, gate re-check, signed resolve
-  api.py        FastAPI routes, auth, error mapping
-  runtime.py    client SDK: verify locally, TTL cache, offline fallback
+  store/        Postgres access (agents · versions · deployments · promotions ·
+                audit · catalogs · policies · webhooks · metrics)
+  service/      lifecycle rules, gate re-check, signed resolve, policies, webhooks
+  api/          FastAPI routers (core · runtime · governance · ops) + deps/schemas
+  runtime.py    client SDK: verify locally, grant, TTL cache, offline fallback
+  grants.py     scope-bound short-lived grants + require_scopes
+  policy.py     policy-as-code evaluation
+  crypto.py     webhook secret encryption (Fernet)
+  middleware.py body size limit + in-process rate limiting
+  observability.py request id, JSON access log, optional OpenTelemetry
   artifacts.py  content-addressed eval artifacts (filesystem + S3)
-  gate.py       8 checks over catalogues
+  gate.py       8 checks over catalogues + optional policy
   eval_result.py     eval evidence: required fields, consistency
   eval_attestation.py signed eval results (canonical hash + signature)
-  cli.py        serve, init-db, gate, agents
-tests/          283 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+  ui.py         read-only inventory shell
+  cli.py        serve, init-db, gate, agents, report, gc-artifacts, webhooks, archive
+tests/          287 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+sdk/typescript/ dependency-free client (resolve + grant verification)
+ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result
 catalogs/       tools.yaml, models.yaml, teams.yaml
 ```

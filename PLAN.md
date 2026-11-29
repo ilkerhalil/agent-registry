@@ -170,6 +170,7 @@ tablosuna `rejected` kaydı ve `audit_event`'e `version.promote_rejected` yazıl
 | M6 | Eval kanıtı (zorunlu alanlar) + imzalı eval (attestation) | **TAMAM** |
 | M7 | Runtime authority: kid rotasyonu, attestation/kapsama, scope grant, OIDC, rollback, bölge/canary, policy, dört göz, webhook, salt-okunur UI | **TAMAM** (219 test, %91 kapsam) |
 | M8 | Hardening: runtime kimlik bağlama, audit/immutability sıkılaştırma, webhook şifreleme, migration defteri, /readyz, Docker, rate/body limit, request-id/OTel, grant audience/verify, TS SDK, canary attest, bölge fallback, onay süresi, audit export, rapor, Hypothesis | **TAMAM** (283 test, %91 kapsam) |
+| M9 | Teknik borç & doğrulama: api/store paketleri, mypy + tsc, Docker build, gerçek webhook alıcısı, JWKS e2e, k6 CI job'u, OTel extra doğrulaması | **TAMAM** (287 test, %92 kapsam) |
 | M5 | Test katmanları: CLI, gerçek HTTP, eşzamanlılık, CI'da cosign + kapsam eşiği | **TAMAM** |
 
 ## Riskler
