@@ -1,5 +1,6 @@
 """İmzalı çözümleme ve çalışma zamanı attestation'ı."""
 
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -19,20 +20,29 @@ def build_signed_payload(
     env: str,
     manifest_hash: str,
     expires_at: str,
+    region: str | None = None,
 ) -> str:
     """resolve yanıtının imzalanan gövdesi — runtime da aynı biçimi doğrular."""
-    return json.dumps(
-        {
-            "agent": agent,
-            "tenant": tenant,
-            "version": version,
-            "env": env,
-            "manifest_hash": manifest_hash,
-            "expires_at": expires_at,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    payload = {
+        "agent": agent,
+        "tenant": tenant,
+        "version": version,
+        "env": env,
+        "manifest_hash": manifest_hash,
+        "expires_at": expires_at,
+    }
+    if region is not None:
+        payload["region"] = region
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
+
+
+def _pick_canary(
+    routing_key: str, tenant: str, name: str, env: str, region: str, weight: int
+) -> bool:
+    if weight <= 0:
+        return False
+    digest = hashlib.sha256(f"{routing_key}:{tenant}:{name}:{env}:{region}".encode()).hexdigest()
+    return int(digest, 16) % 100 < weight
 
 
 def resolve(
@@ -40,6 +50,8 @@ def resolve(
     tenant: str,
     name: str,
     env: str = "prod",
+    region: str = "default",
+    routing_key: str | None = None,
     actor: str = "runtime",
     source_ip: str | None = None,
 ) -> dict:
@@ -50,13 +62,26 @@ def resolve(
         )
     if agent["retired_at"]:
         raise RegistryError(f"{tenant}/{name} is retired", status=404, code="agent_retired")
-    version = store.get_active_deployment(agent["id"], env)
+
+    version = store.get_active_deployment(agent["id"], env, region)
     if not version:
         raise RegistryError(
-            f"no active version of {tenant}/{name} in {env}",
+            f"no active version of {tenant}/{name} in {env}/{region}",
             status=404,
             code="no_active_deployment",
         )
+
+    canary = store.get_canary_deployment(agent["id"], env, region)
+    is_canary = False
+    if (
+        canary
+        and routing_key
+        and _pick_canary(
+            routing_key, tenant, name, env, region, int(canary.get("canary_weight") or 0)
+        )
+    ):
+        version = canary
+        is_canary = True
 
     settings = get_settings()
     signer = get_signer(settings)
@@ -69,6 +94,7 @@ def resolve(
         env=env,
         manifest_hash=version["manifest_hash"],
         expires_at=expires_at.isoformat(),
+        region=region,
     )
     signature = signer.sign(signed_payload)
     grant = issue_grant(
@@ -88,7 +114,13 @@ def resolve(
         object_type="version",
         object_id=f"{tenant}/{name}@{version['semver']}",
         after_hash=version["manifest_hash"],
-        detail={"env": env, "version": version["semver"], "tenant": tenant},
+        detail={
+            "env": env,
+            "region": region,
+            "version": version["semver"],
+            "tenant": tenant,
+            "canary": is_canary,
+        },
         source_ip=source_ip,
     )
 
@@ -97,6 +129,8 @@ def resolve(
         "tenant": tenant,
         "version": version["semver"],
         "env": env,
+        "region": region,
+        "canary": is_canary,
         "manifest": version["manifest_json"],
         "manifest_hash": version["manifest_hash"],
         "signature": signature,
@@ -114,6 +148,7 @@ def attest(
     manifest_hash: str,
     run_id: str,
     actor: str,
+    region: str = "default",
     source_ip: str | None = None,
 ) -> dict:
     """Runtime'ın yüklediği sürümü kaydeder; aktif deployment ile eşleşmezse fail-closed."""
@@ -127,10 +162,10 @@ def attest(
             raise RegistryError(
                 "a retired agent cannot be attested", status=409, code="agent_retired"
             )
-        active = store.get_active_deployment(agent["id"], env)
+        active = store.get_active_deployment(agent["id"], env, region)
         if not active:
             raise RegistryError(
-                f"no active version of {tenant}/{name} in {env}",
+                f"no active version of {tenant}/{name} in {env}/{region}",
                 status=404,
                 code="no_active_deployment",
             )
@@ -146,7 +181,7 @@ def attest(
             version_id=active["id"],
             tenant=tenant,
             env=env,
-            region=active.get("region") or "default",
+            region=region,
             manifest_hash=manifest_hash,
             run_id=run_id,
             reported_by=actor,
@@ -160,7 +195,7 @@ def attest(
             object_type="version",
             object_id=f"{tenant}/{name}@{version}",
             after_hash=manifest_hash,
-            detail={"env": env, "run_id": run_id},
+            detail={"env": env, "region": region, "run_id": run_id},
             source_ip=source_ip,
         )
     return {"recorded": True, "run_id": run_id, "attested_at": row["reported_at"]}

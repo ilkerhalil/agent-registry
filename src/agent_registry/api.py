@@ -46,6 +46,8 @@ class VersionCreate(BaseModel):
 
 class PromoteIn(BaseModel):
     env: str = "prod"
+    region: str = "default"
+    canary_weight: int = Field(default=0, ge=0, le=100)
 
 
 def _principal(
@@ -199,6 +201,8 @@ def promote_version(
         semver=semver,
         actor=principal.actor,
         env=body.env,
+        region=body.region,
+        canary_weight=body.canary_weight,
     )
 
 
@@ -284,16 +288,26 @@ def resolve(
     name: str,
     principal: PrincipalDep,
     env: str = Query(default="prod"),
+    region: str = Query(default="default"),
+    routing_key: str | None = Query(default=None),
 ):
     require_role(principal, "runtime", "publisher")
     require_tenant(principal, tenant)
-    return service.resolve(tenant=tenant, name=name, env=env, actor=principal.actor)
+    return service.resolve(
+        tenant=tenant,
+        name=name,
+        env=env,
+        region=region,
+        routing_key=routing_key,
+        actor=principal.actor,
+    )
 
 
 class AttestIn(BaseModel):
     version: str = Field(min_length=1)
     manifest_hash: str = Field(min_length=1)
     env: str = "prod"
+    region: str = "default"
     run_id: str = Field(min_length=1, max_length=200)
 
 
@@ -305,6 +319,7 @@ def attest(tenant: str, name: str, body: AttestIn, principal: PrincipalDep):
         tenant=tenant,
         name=name,
         env=body.env,
+        region=body.region,
         version=body.version,
         manifest_hash=body.manifest_hash,
         run_id=body.run_id,

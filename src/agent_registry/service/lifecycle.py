@@ -18,9 +18,15 @@ def promote_version(
     semver: str,
     actor: str,
     env: str = "prod",
+    region: str = "default",
+    canary_weight: int = 0,
     source_ip: str | None = None,
     force: bool = False,
 ) -> dict:
+    if not 0 <= canary_weight <= 100:
+        raise RegistryError(
+            "canary weight must be between 0 and 100", status=422, code="invalid_weight"
+        )
     rejection: list | None = None
     pending: dict | None = None
     required = get_settings().promotion_required_approvals
@@ -40,7 +46,7 @@ def promote_version(
 
         manifest = AgentManifest.model_validate(version["manifest_json"])
         checks = _evaluate_gate(tenant, manifest, version)
-        previous_env = store.get_active_deployment(version["agent_id"], env)
+        previous_env = store.get_active_deployment(version["agent_id"], env, region)
         previous_active = store.get_active_version(version["agent_id"]) if env == "prod" else None
         from_version = previous_env["id"] if previous_env else None
         if from_version is None and previous_active and previous_active["id"] != version["id"]:
@@ -60,6 +66,7 @@ def promote_version(
                 approver=actor,
                 decision="rejected",
                 env=env,
+                region=region,
                 requested_by=actor,
             )
             store.insert_audit(
@@ -73,7 +80,7 @@ def promote_version(
                 source_ip=source_ip,
             )
             rejection = checks
-        elif required > 1 and not force:
+        elif required > 1 and not force and canary_weight == 0:
             # Dört göz: kapı geçse de terfi, ek onaylar gelene kadar pending kalır.
             record = store.insert_promotion(
                 from_version=from_version,
@@ -82,6 +89,7 @@ def promote_version(
                 approver=actor,
                 decision="pending",
                 env=env,
+                region=region,
                 requested_by=actor,
             )
             store.insert_approval(record["id"], actor)
@@ -96,6 +104,39 @@ def promote_version(
                 source_ip=source_ip,
             )
             pending = {"promotion_id": record["id"], "required": required}
+        elif canary_weight > 0:
+            # Canary: aktif sürüm ve durumu değişmez; sadece ağırlıklı bir deployment eklenir.
+            store.stop_canary_deployments(version["agent_id"], env, region)
+            deployment = store.insert_deployment(
+                version_id=version["id"],
+                agent_id=version["agent_id"],
+                env=env,
+                region=region,
+                deployed_by=actor,
+                config_hash=version["manifest_hash"],
+                status="canary",
+                canary_weight=canary_weight,
+            )
+            record = store.insert_promotion(
+                from_version=from_version,
+                to_version=version["id"],
+                gate_results=_gate_payload(checks),
+                approver=actor,
+                decision="approved",
+                env=env,
+                region=region,
+                requested_by=actor,
+            )
+            store.insert_audit(
+                actor=actor,
+                action="version.promote_canary",
+                object_type="version",
+                object_id=f"{tenant}/{name}@{semver}",
+                before_hash=before_hash,
+                after_hash=version["manifest_hash"],
+                detail={"env": env, "region": region, "weight": canary_weight},
+                source_ip=source_ip,
+            )
         else:
             if env == "prod":
                 if version["state"] != "active":
@@ -110,11 +151,12 @@ def promote_version(
                 check_transition(version["state"], "candidate")
                 store.set_state(version["id"], "candidate")
 
-            store.stop_env_deployments(version["agent_id"], env)
+            store.stop_env_deployments(version["agent_id"], env, region)
             deployment = store.insert_deployment(
                 version_id=version["id"],
                 agent_id=version["agent_id"],
                 env=env,
+                region=region,
                 deployed_by=actor,
                 config_hash=version["manifest_hash"],
             )
@@ -125,6 +167,7 @@ def promote_version(
                 approver=actor,
                 decision="approved",
                 env=env,
+                region=region,
                 requested_by=actor,
             )
             store.insert_audit(
@@ -134,7 +177,11 @@ def promote_version(
                 object_id=f"{tenant}/{name}@{semver}",
                 before_hash=before_hash,
                 after_hash=version["manifest_hash"],
-                detail={"env": env, "replaced": previous_env["semver"] if previous_env else None},
+                detail={
+                    "env": env,
+                    "region": region,
+                    "replaced": previous_env["semver"] if previous_env else None,
+                },
                 source_ip=source_ip,
             )
 
@@ -152,11 +199,16 @@ def promote_version(
             "approvals": 1,
         }
 
-    final_state = "active" if env == "prod" or version["state"] == "active" else "candidate"
+    if canary_weight > 0:
+        final_state = "canary"
+    else:
+        final_state = "active" if env == "prod" or version["state"] == "active" else "candidate"
     return {
         "semver": semver,
         "state": final_state,
         "env": env,
+        "region": region,
+        "canary_weight": canary_weight,
         "promotion_id": record["id"],
         "replaced": previous_env["semver"] if previous_env else None,
         "deployment_id": deployment["id"],
@@ -209,6 +261,7 @@ def approve_promotion(*, promotion_id: int, actor: str, source_ip: str | None = 
             semver=context["semver"],
             actor=actor,
             env=context["env"],
+            region=context.get("region") or "default",
             source_ip=source_ip,
             force=True,
         )

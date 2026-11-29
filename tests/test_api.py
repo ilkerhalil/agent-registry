@@ -59,6 +59,7 @@ def test_full_lifecycle_and_signed_resolve(client):
         env=body["env"],
         manifest_hash=body["manifest_hash"],
         expires_at=body["expires_at"],
+        region=body["region"],
     )
     verify(payload, body["signature"], get_settings().registry_signing_key)
 
@@ -77,6 +78,7 @@ def test_signature_binds_env(client):
         env="staging",
         manifest_hash=body["manifest_hash"],
         expires_at=body["expires_at"],
+        region=body["region"],
     )
     with pytest.raises(SignatureError):
         verify(tampered, body["signature"], get_settings().registry_signing_key)

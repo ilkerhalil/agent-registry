@@ -183,5 +183,6 @@ def test_attest_reports_the_resolved_version(tmp_path):
         "version": "2.3.1",
         "manifest_hash": agent.manifest_hash,
         "env": "prod",
+        "region": "default",
         "run_id": "run-1",
     }

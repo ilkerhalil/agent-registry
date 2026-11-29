@@ -152,7 +152,7 @@ POST /v1/promotions/{id}/approve               second-actor approval (four-eyes)
 POST /v1/agents/{tenant}/{name}/versions/{v}:deprecate
 POST /v1/agents/{tenant}/{name}/versions/{v}:retire
 POST /v1/agents/{tenant}/{name}:retire          retire the whole agent
-GET  /v1/agents/{tenant}/{name}/resolve?env=   signed resolve for the runtime
+GET  /v1/agents/{tenant}/{name}/resolve?env=&region=&routing_key=  signed resolve
 POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
 GET  /v1/agents?tenant=&owner=&stale=&limit=&offset=  inventory (agents + total)
 GET  /v1/audit?object_type=&object_id=         audit trail

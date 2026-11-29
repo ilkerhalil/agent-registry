@@ -43,6 +43,7 @@ class ResolvedAgent:
     manifest_hash: str
     signature: str
     expires_at: datetime
+    region: str = "default"
     grant: dict | None = None
     from_cache: bool = False
 
@@ -143,20 +144,28 @@ class AgentRuntime:
 
     # -- genel ---------------------------------------------------------------
 
-    def resolve(self, name: str, env: str = "prod") -> ResolvedAgent:
+    def resolve(
+        self,
+        name: str,
+        env: str = "prod",
+        region: str = "default",
+        routing_key: str | None = None,
+    ) -> ResolvedAgent:
         """İmzalı manifesti çözer. Registry yoksa son geçerli kopyaya düşer."""
         try:
-            payload = self._fetch(self._url(name, env), self._api_key, self.timeout)
+            payload = self._fetch(
+                self._url(name, env, region, routing_key), self._api_key, self.timeout
+            )
         except ResolutionError as fetch_error:
             # Önbellek yoksa asıl sebep kaybolmasın: 401 ile "ağ yok" aynı mesaja
             # düşerse saha teşhisi imkânsız hâle gelir.
             try:
-                return self._from_cache(name, env)
+                return self._from_cache(name, env, region)
             except ResolutionError as cache_error:
                 raise ResolutionError(f"{fetch_error} · {cache_error}") from fetch_error
 
-        agent = self._verify(payload, expected_agent=name, expected_env=env)
-        self._write_cache(name, env, payload)
+        agent = self._verify(payload, expected_agent=name, expected_env=env, expected_region=region)
+        self._write_cache(name, env, region, payload)
         return agent
 
     def attest(self, agent: ResolvedAgent, run_id: str | None = None) -> dict:
@@ -166,6 +175,7 @@ class AgentRuntime:
             "version": agent.version,
             "manifest_hash": agent.manifest_hash,
             "env": agent.env,
+            "region": agent.region,
             "run_id": run_id,
         }
         return self._post(self._attest_url(agent.agent), self._api_key, body, self.timeout)
@@ -175,7 +185,14 @@ class AgentRuntime:
 
     # -- doğrulama -----------------------------------------------------------
 
-    def _verify(self, payload: dict, *, expected_agent: str, expected_env: str) -> ResolvedAgent:
+    def _verify(
+        self,
+        payload: dict,
+        *,
+        expected_agent: str,
+        expected_env: str,
+        expected_region: str = "default",
+    ) -> ResolvedAgent:
         required = (
             "agent",
             "tenant",
@@ -192,6 +209,8 @@ class AgentRuntime:
 
         if payload["agent"] != expected_agent or payload["env"] != expected_env:
             raise ResolutionError("resolve response does not match the requested agent/env")
+        if payload.get("region", "default") != expected_region:
+            raise ResolutionError("resolve response does not match the requested region")
         if payload["tenant"] != self.tenant:
             raise ResolutionError("resolve response belongs to another tenant")
 
@@ -212,6 +231,7 @@ class AgentRuntime:
             env=payload["env"],
             manifest_hash=payload["manifest_hash"],
             expires_at=payload["expires_at"],
+            region=payload.get("region"),
         )
         try:
             self._verifier.verify(signed, payload["signature"])
@@ -253,24 +273,28 @@ class AgentRuntime:
             manifest_hash=payload["manifest_hash"],
             signature=payload["signature"],
             expires_at=expires_at,
+            region=payload.get("region", "default"),
             grant=grant_payload,
         )
 
     # -- önbellek ------------------------------------------------------------
 
-    def _cache_path(self, name: str, env: str) -> Path:
-        safe = urllib.parse.quote(f"{self.tenant}__{name}__{env}", safe="")
+    def _cache_path(self, name: str, env: str, region: str = "default") -> Path:
+        suffix = f"{self.tenant}__{name}__{env}"
+        if region != "default":
+            suffix += f"__{region}"
+        safe = urllib.parse.quote(suffix, safe="")
         return self.cache_dir / f"{safe}.json"
 
-    def _write_cache(self, name: str, env: str, payload: dict) -> None:
-        path = self._cache_path(name, env)
+    def _write_cache(self, name: str, env: str, region: str, payload: dict) -> None:
+        path = self._cache_path(name, env, region)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)
 
-    def _from_cache(self, name: str, env: str) -> ResolvedAgent:
-        path = self._cache_path(name, env)
+    def _from_cache(self, name: str, env: str, region: str = "default") -> ResolvedAgent:
+        path = self._cache_path(name, env, region)
         if not path.exists():
             raise ResolutionError("registry unreachable and no cached copy available")
         try:
@@ -278,18 +302,27 @@ class AgentRuntime:
         except json.JSONDecodeError as exc:
             raise ResolutionError("cached copy could not be read") from exc
 
-        # Önbellekteki kopya da aynı doğrulamadan geçer: imza, hash, süre.
+        # Önbellekteki kopya da aynı doğrulamadan geçer: imza, hash, süre, bölge.
         try:
-            agent = self._verify(payload, expected_agent=name, expected_env=env)
+            agent = self._verify(
+                payload, expected_agent=name, expected_env=env, expected_region=region
+            )
         except ResolutionError as exc:
             raise ResolutionError(f"cached copy is invalid: {exc}") from exc
         return ResolvedAgent(**{**agent.__dict__, "from_cache": True})
 
-    def _url(self, name: str, env: str) -> str:
-        return (
+    def _url(
+        self, name: str, env: str, region: str = "default", routing_key: str | None = None
+    ) -> str:
+        url = (
             f"{self.base_url}/v1/agents/{urllib.parse.quote(self.tenant, safe='')}"
-            f"/{urllib.parse.quote(name, safe='')}/resolve?env={urllib.parse.quote(env, safe='')}"
+            f"/{urllib.parse.quote(name, safe='')}/resolve"
+            f"?env={urllib.parse.quote(env, safe='')}"
+            f"&region={urllib.parse.quote(region, safe='')}"
         )
+        if routing_key:
+            url += f"&routing_key={urllib.parse.quote(routing_key, safe='')}"
+        return url
 
     def _attest_url(self, name: str) -> str:
         return (
