@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException
 
 from agent_registry.grants import GrantError, require_scopes, verify_grant
-from agent_registry.signers import HmacSigner
+from agent_registry.signers import Ed25519Signer, HmacSigner
 
 app = FastAPI(title="Grant-protected claims tool")
 
@@ -25,7 +25,11 @@ def grant_dependency(audience: str, key: str | None = None):
     ) -> dict:
         if not x_agent_grant:
             raise HTTPException(status_code=401, detail="X-Agent-Grant header is required")
-        signer = HmacSigner(key or os.environ["REGISTRY_SIGNING_KEY"])
+        public_key = os.environ.get("GRANT_PUBLIC_KEY_PATH")
+        if public_key:
+            signer = Ed25519Signer(public_key_path=public_key)
+        else:
+            signer = HmacSigner(key or os.environ["REGISTRY_SIGNING_KEY"])
         try:
             return verify_grant(x_agent_grant, signer, audience=audience)
         except GrantError as exc:

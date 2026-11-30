@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -127,6 +130,64 @@ def cmd_gc_artifacts(args) -> int:
     return 0
 
 
+def cmd_keys_generate(args) -> int:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    directory = Path(args.dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    private_path = directory / f"{args.kid}.key"
+    public_path = directory / f"{args.kid}.pub"
+    if private_path.exists() and not getattr(args, "force", False):
+        print(f"error: {private_path} already exists; choose a new kid", file=sys.stderr)
+        return 2
+
+    key = Ed25519PrivateKey.generate()
+    private_pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    public_pem = key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    private_path.write_bytes(private_pem)
+    os.chmod(private_path, 0o600)
+    public_path.write_bytes(public_pem)
+    os.chmod(public_path, 0o644)
+    print(f"generated {args.kid}: {private_path} (private), {public_path} (public)")
+    return 0
+
+
+def cmd_keys_rotate(args) -> int:
+    private_path = Path(args.dir) / f"{args.kid}.key"
+    if private_path.exists():
+        print("error: the kid already exists; rotation needs a new kid", file=sys.stderr)
+        return 2
+    return cmd_keys_generate(args)
+
+
+def cmd_keys_list(args) -> int:
+    from cryptography.hazmat.primitives import serialization
+
+    directory = Path(args.dir)
+    found = False
+    for path in sorted(directory.glob("*.pub")):
+        try:
+            key = serialization.load_pem_public_key(path.read_bytes())
+            raw = key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        except Exception as exc:  # noqa: BLE001 - bozuk dosya atlanır
+            print(f"{path.stem} invalid ({exc})")
+            continue
+        fingerprint = base64.urlsafe_b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
+        print(f"{path.stem} {fingerprint}")
+        found = True
+    if not found:
+        print(f"no public keys in {directory}")
+    return 0
+
+
 def cmd_report(args) -> int:
     print(
         json.dumps(
@@ -206,6 +267,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="reject eval results that are not signed",
     )
     s.set_defaults(func=cmd_gate)
+
+    s = sub.add_parser("keys", help="manage Ed25519 grant signing keys")
+    keys_sub = s.add_subparsers(dest="keys_command", required=True)
+
+    generate = keys_sub.add_parser("generate", help="generate a new key pair")
+    generate.add_argument("--kid", required=True)
+    generate.add_argument("--dir", default="./keys")
+    generate.add_argument("--force", action="store_true")
+    generate.set_defaults(func=cmd_keys_generate)
+
+    rotate = keys_sub.add_parser("rotate", help="generate a new kid for rotation")
+    rotate.add_argument("--kid", required=True)
+    rotate.add_argument("--dir", default="./keys")
+    rotate.set_defaults(func=cmd_keys_rotate)
+
+    list_keys = keys_sub.add_parser("list", help="list public keys and fingerprints")
+    list_keys.add_argument("--dir", default="./keys")
+    list_keys.set_defaults(func=cmd_keys_list)
 
     s = sub.add_parser("report", help="operational report as JSON")
     s.add_argument("--tenant")

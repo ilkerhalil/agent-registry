@@ -6,7 +6,7 @@ from .. import service
 from ..auth import AuthError, require_role, require_tenant
 from ..config import get_settings
 from ..grants import GrantError, verify_grant
-from ..signers import get_signer
+from ..signers import get_grant_signer, grant_jwks
 from .deps import PrincipalDep
 from .schemas import AttestIn, GrantVerifyIn
 
@@ -50,12 +50,19 @@ def attest(tenant: str, name: str, body: AttestIn, principal: PrincipalDep):
     )
 
 
+@router.get("/v1/keys")
+def keys(principal: PrincipalDep):
+    """Grant public key'leri (JWKS); araçlar imzalama sırrı taşımadan doğrular."""
+    require_role(principal, "runtime", "security")
+    return grant_jwks(get_settings())
+
+
 @router.post("/v1/grants/verify")
 def verify_grant_endpoint(body: GrantVerifyIn, principal: PrincipalDep):
     """Araçlar imzalama anahtarını taşımadan grant'ı registry'ye doğrulatabilir."""
     require_role(principal, "runtime", "security")
     try:
-        payload = verify_grant(body.token, get_signer(get_settings()), audience=body.audience)
+        payload = verify_grant(body.token, get_grant_signer(get_settings()), audience=body.audience)
     except GrantError as exc:
         raise AuthError(str(exc), status=401, code="invalid_grant") from exc
     require_tenant(principal, payload["tenant"])

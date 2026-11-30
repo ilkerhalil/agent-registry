@@ -8,7 +8,7 @@ from .. import store
 from ..config import get_settings
 from ..db import transaction
 from ..grants import issue_grant
-from ..signers import get_signer
+from ..signers import get_grant_signer, get_signer
 from .common import RegistryError
 
 
@@ -105,7 +105,7 @@ def resolve(
     )
     signature = signer.sign(signed_payload)
     grant = issue_grant(
-        signer=signer,
+        signer=get_grant_signer(settings),
         agent=name,
         tenant=tenant,
         version=version["semver"],

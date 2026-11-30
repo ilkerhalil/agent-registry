@@ -115,6 +115,7 @@ class AgentRuntime:
         timeout: float = DEFAULT_TIMEOUT,
         fetch: Callable[[str, str, float], dict] | None = None,
         verifier: Signer | None = None,
+        grant_verifier: Signer | None = None,
         signing_keys: dict[str, str] | None = None,
         key_id: str | None = None,
         post: Callable[[str, str, dict, float], dict] | None = None,
@@ -135,6 +136,8 @@ class AgentRuntime:
             self._verifier = HmacSigner(signing_keys[active], kid=active, verify_keys=signing_keys)
         else:
             self._verifier = HmacSigner(signing_key)
+        # Grant, manifest imzasından ayrı bir anahtarla (ör. Ed25519 public key) doğrulanabilir.
+        self._grant_verifier: Signer = grant_verifier or self._verifier
         self.tenant = tenant
         self.ttl_seconds = ttl_seconds
         self.timeout = timeout
@@ -260,7 +263,7 @@ class AgentRuntime:
         grant = payload.get("grant")
         if grant:
             try:
-                grant_payload = verify_grant(grant["token"], self._verifier)
+                grant_payload = verify_grant(grant["token"], self._grant_verifier)
             except (GrantError, KeyError, TypeError) as exc:
                 raise ResolutionError(f"grant verification failed: {exc}") from exc
             if (
