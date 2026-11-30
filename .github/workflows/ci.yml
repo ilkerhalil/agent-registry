@@ -77,6 +77,24 @@ jobs:
   otel:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: agentregistry
+          POSTGRES_USER: registry
+          POSTGRES_PASSWORD: registry
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U registry -d agentregistry"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://registry:registry@127.0.0.1:5433/agentregistry
+
     steps:
       - uses: actions/checkout@v4
 
