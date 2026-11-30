@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-admission
+  labels:
+    app: agent-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-registry
+      component: admission
+  template:
+    metadata:
+      labels:
+        app: agent-registry
+        component: admission
+    spec:
+      containers:
+        - name: admission
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - uvicorn
+            - agent_registry.admission:app
+            - --host
+            - 0.0.0.0
+            - --port
+            - "{{ .Values.admission.port }}"
+          ports:
+            - containerPort: {{ .Values.admission.port }}
+          env:
+            - name: REGISTRY_URL
+              value: "http://{{ .Release.Name }}-registry:{{ .Values.registry.port }}"
+            - name: REGISTRY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: admission-api-key
+            - name: REGISTRY_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: signing-key
+            - name: GRANT_PUBLIC_KEY_PATH
+              value: /keys/grant.pub
+          volumeMounts:
+            - name: grant-key
+              mountPath: /keys
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.admission.port }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: grant-key
+          secret:
+            secretName: {{ .Values.existingSecret }}
+            items:
+              - key: grant.pub
+                path: grant.pub
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-admission
+spec:
+  selector:
+    app: agent-registry
+    component: admission
+  ports:
+    - port: {{ .Values.admission.port }}
+      targetPort: {{ .Values.admission.port }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ .Release.Name }}-agent-registry
+webhooks:
+  - name: agents.agent-registry.io
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.admission.failurePolicy }}
+    clientConfig:
+      service:
+        name: {{ .Release.Name }}-admission
+        namespace: {{ .Release.Namespace }}
+        path: /validate
+        port: {{ .Values.admission.port }}
+      caBundle: ""
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+    namespaceSelector:
+      {{- toYaml .Values.admission.namespaceSelector | nindent 6 }}

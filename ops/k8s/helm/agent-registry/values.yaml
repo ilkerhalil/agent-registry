@@ -1,0 +1,25 @@
+image:
+  repository: agent-registry
+  tag: ci
+  pullPolicy: IfNotPresent
+
+# API anahtarları, imza anahtarı ve webhook anahtarı bu Secret'ta beklenir.
+existingSecret: agent-registry
+
+registry:
+  databaseUrl: postgresql://registry:registry@agent-registry-db:5432/agentregistry
+  port: 8100
+
+admission:
+  port: 8443
+  failurePolicy: Fail
+  namespaceSelector:
+    matchLabels:
+      agent-registry.io/enforce: "true"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi

@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-registry
+  labels:
+    app: agent-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-registry
+      component: registry
+  template:
+    metadata:
+      labels:
+        app: agent-registry
+        component: registry
+    spec:
+      containers:
+        - name: registry
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["agent-registry", "serve", "--host", "0.0.0.0", "--port", "{{ .Values.registry.port }}"]
+          ports:
+            - containerPort: {{ .Values.registry.port }}
+          env:
+            - name: DATABASE_URL
+              value: {{ .Values.registry.databaseUrl | quote }}
+            - name: REGISTRY_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: signing-key
+            - name: REGISTRY_API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: api-keys
+            - name: GRANT_SIGNING_KEY_PATH
+              value: /keys/grant.key
+          volumeMounts:
+            - name: grant-key
+              mountPath: /keys
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: {{ .Values.registry.port }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.registry.port }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: grant-key
+          secret:
+            secretName: {{ .Values.existingSecret }}
+            items:
+              - key: grant.key
+                path: grant.key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-registry
+spec:
+  selector:
+    app: agent-registry
+    component: registry
+  ports:
+    - port: {{ .Values.registry.port }}
+      targetPort: {{ .Values.registry.port }}
