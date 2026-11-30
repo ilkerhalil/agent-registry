@@ -151,6 +151,7 @@ mTLS-terminating proxy, `TRUST_CLIENT_CERT_HEADER=true` accepts
 POST /v1/agents                                register an agent
 POST /v1/agents/{tenant}/{name}/versions       new immutable version
 POST /v1/grants/verify                         verify a grant without the signing key
+GET  /v1/keys                                  grant public keys (JWKS)
 GET  /v1/agents/{tenant}/{name}/versions/{v}/eval   eval evidence + artifact
 POST /v1/agents/{tenant}/{name}/versions/{v}:validate
 POST /v1/agents/{tenant}/{name}/versions/{v}:promote
@@ -304,6 +305,34 @@ COSIGN_PUB_KEY_PATH=./cosign.pub COSIGN_PASSWORD=... uv run agent-registry serve
 
 With Cosign there is no shared secret to leak, and signatures travel with a Sigstore bundle.
 
+### Grant keys and Kubernetes enforcement
+
+Grants can be signed with a dedicated Ed25519 key, separate from the manifest key:
+
+```bash
+agent-registry keys generate --kid k1 --dir ./keys
+GRANT_SIGNING_KEY_PATH=./keys/k1.key GRANT_SIGNING_KEY_ID=k1 \
+  uv run agent-registry serve
+```
+
+Tools verify with the public key only — either `GRANT_PUBLIC_KEY_PATH=./keys/k1.pub` or
+`GET /v1/keys` (JWKS). The private key never leaves the registry.
+
+For Kubernetes, the validating admission webhook in `agent_registry.admission` rejects pods whose
+annotations do not match the registry:
+
+```
+registry.io/agent          claim-triage
+registry.io/tenant         denizbank
+registry.io/env            prod
+registry.io/version        2.3.1
+registry.io/manifest-hash  sha256:...
+```
+
+Missing annotations, a resolve failure, or a version/hash mismatch deny the pod. The Helm chart in
+`ops/k8s/helm/agent-registry` deploys the registry, the webhook and the webhook configuration;
+enable enforcement per namespace with the `agent-registry.io/enforce=true` label.
+
 ## Why not just X?
 
 | Instead of | Because it does not |
@@ -335,12 +364,12 @@ eval artifacts, cosign for signatures, Prometheus for metrics.
 ## Tests
 
 ```bash
-uv run pytest                                   # 287 tests; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 308 tests; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
 
-287 tests, 92% line coverage, CI green on every push. Deliberately not split by marker:
+308 tests, 91% line coverage, CI green on every push. Deliberately not split by marker:
 
 - **Pure unit** — `manifest`, `signing`, `signers`, `states`, `gate`, `artifacts` with a fake S3 client.
 - **Integration** — everything else against a real Postgres, schema applied per session, tables
@@ -363,6 +392,7 @@ src/agent_registry/
   api/          FastAPI routers (core · runtime · governance · ops) + deps/schemas
   runtime.py    client SDK: verify locally, grant, TTL cache, offline fallback
   grants.py     scope-bound short-lived grants + require_scopes
+  admission.py  Kubernetes validating webhook (agent pod → registry)
   policy.py     policy-as-code evaluation
   crypto.py     webhook secret encryption (Fernet)
   middleware.py body size limit + in-process rate limiting
@@ -373,7 +403,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, agents, report, gc-artifacts, webhooks, archive
-tests/          287 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          308 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result

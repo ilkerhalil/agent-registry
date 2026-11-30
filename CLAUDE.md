@@ -58,6 +58,7 @@ src/agent_registry/
   signing.py     HMAC-SHA256 imza · kid'li rotasyon biçimi
   signers.py     HMAC/Cosign backend'leri
   grants.py      kapsam bazlı kısa ömürlü grant (audience + scopes)
+  admission.py   Kubernetes validating webhook (pod → registry resolve)
   states.py      yaşam döngüsü geçiş kuralları (tek kaynak)
   store/         SQL erişimi — iş kuralı YOK (agents · versions · deployments ·
                  promotions · audit · catalogs · policies · webhooks · metrics)
@@ -92,7 +93,7 @@ uv sync --extra dev
 uv run agent-registry init-db                # şemayı uygular (idempotent)
 cp .env.example .env                         # REGISTRY_API_KEYS dahil
 uv run agent-registry serve --port 8100      # http://127.0.0.1:8100/docs
-uv run pytest                                # 287 test
+uv run pytest                                # 308 test
 uv run ruff format . && uv run ruff check .
 uv run agent-registry gate \
   --manifest examples/claim-triage.manifest.yaml \
@@ -107,10 +108,10 @@ M0–M8 tamam. Yol haritaları: `docs/plans/2026-11-29-feature-roadmap.md` (v0.3
 `docs/plans/2026-11-29-hardening-roadmap.md` (v0.4).
 
 ```
-287 test geçiyor · %92 kapsam · ruff + mypy temiz · CI yeşil (kapsam eşiği %90)
+308 test geçiyor · %91 kapsam · ruff + mypy temiz · CI yeşil (kapsam eşiği %90)
 güvenlik: runtime manifest kimlik bağlama · audit TRUNCATE/immutability · webhook Fernet
 üretim: migration defteri · /readyz · Docker+compose · gövde/hız sınırı · request-id/OTel
-runtime: grant audience + /v1/grants/verify · canary attestation · bölge fallback · TS SDK
+runtime: Ed25519 grant + JWKS + keys CLI · admission webhook + Helm · canary/fallback · TS SDK
 yönetişim: deny_models · kritiklik→onay sayısı · onay süresi · audit cursor/export · report
 kalite: Hypothesis · k6 · OpenAPI snapshot · %90 kapsam eşiği
 borç: api/store paketleri · mypy/tsc · Docker build, gerçek webhook alıcısı,
@@ -121,7 +122,7 @@ borç: api/store paketleri · mypy/tsc · Docker build, gerçek webhook alıcıs
 
 - **Gerçek IdP ile OIDC e2e** — JWKS önbellek/anahtar rotasyonu ve claim eşlemesi saha testi.
 - **Anahtar yönetimi CLI** — `agent-registry keys` ile kid üret/rotate; eski anahtarı emekliye ayır.
-- **Admission controller / sidecar** — yalnız geçerli grant taşıyan iş yükünün çalışması.
+- **Sidecar resolver** — admission tamam; uygulama kodu değişmeden localhost resolve/grant.
 - **Webhook alıcı örneği** — imza doğrulayan küçük bir alıcı + kuyruk gözlemi.
 - **Çok bölgeli HA** — registry replica/failover; `REGION_FALLBACK` tek başına yeterli değil.
 - **Grafana panosunu canlıya bağlama** — alarm kuralları hazır; scrape + bildirim kanalı.

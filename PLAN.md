@@ -98,6 +98,7 @@ POST /v1/agents/{tenant}/{name}:retire               ajanı emekliye ayır
 GET  .../resolve?env=&region=&routing_key=           imzalı çözümleme (audit'li)
 POST .../attest                                      runtime yüklediği sürümü bildirir
 POST /v1/grants/verify                               grant doğrulama (anahtarsız araçlar)
+GET  /v1/keys                                        grant public key'leri (JWKS)
 POST /v1/promotions/{id}/approve                     dört göz onayı
 GET  /v1/agents?tenant=&owner=&stale=&limit=&offset= envanter
 GET  /v1/audit?object_type=&object_id=&before_id=&since=&until=
@@ -171,6 +172,7 @@ tablosuna `rejected` kaydı ve `audit_event`'e `version.promote_rejected` yazıl
 | M7 | Runtime authority: kid rotasyonu, attestation/kapsama, scope grant, OIDC, rollback, bölge/canary, policy, dört göz, webhook, salt-okunur UI | **TAMAM** (219 test, %91 kapsam) |
 | M8 | Hardening: runtime kimlik bağlama, audit/immutability sıkılaştırma, webhook şifreleme, migration defteri, /readyz, Docker, rate/body limit, request-id/OTel, grant audience/verify, TS SDK, canary attest, bölge fallback, onay süresi, audit export, rapor, Hypothesis | **TAMAM** (283 test, %91 kapsam) |
 | M9 | Teknik borç & doğrulama: api/store paketleri, mypy + tsc, Docker build, gerçek webhook alıcısı, JWKS e2e, k6 CI job'u, OTel extra doğrulaması | **TAMAM** (287 test, %92 kapsam) |
+| M10 | Enforcement foundation: Ed25519 grant, JWKS, keys CLI, admission webhook, Helm chart | **TAMAM** (308 test, %91 kapsam) |
 | M5 | Test katmanları: CLI, gerçek HTTP, eşzamanlılık, CI'da cosign + kapsam eşiği | **TAMAM** |
 
 ## Riskler
