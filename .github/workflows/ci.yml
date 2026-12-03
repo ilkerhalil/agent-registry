@@ -31,6 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The client contract lives in a sibling package (path source: ../agent-registry-sdk).
+      - name: Check out agent-registry-sdk
+        run: git clone --depth 1 https://github.com/ilkerhalil/agent-registry-sdk.git ../agent-registry-sdk
+
       - uses: astral-sh/setup-uv@v3
         with:
           enable-cache: true
@@ -98,6 +102,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The client contract lives in a sibling package (path source: ../agent-registry-sdk).
+      - name: Check out agent-registry-sdk
+        run: git clone --depth 1 https://github.com/ilkerhalil/agent-registry-sdk.git ../agent-registry-sdk
+
       - uses: astral-sh/setup-uv@v3
         with:
           enable-cache: true
@@ -135,6 +143,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # The client contract lives in a sibling package (path source: ../agent-registry-sdk).
+      - name: Check out agent-registry-sdk
+        run: git clone --depth 1 https://github.com/ilkerhalil/agent-registry-sdk.git ../agent-registry-sdk
 
       - uses: astral-sh/setup-uv@v3
         with:
