@@ -174,6 +174,19 @@ tablosuna `rejected` kaydı ve `audit_event`'e `version.promote_rejected` yazıl
 | M9 | Teknik borç & doğrulama: api/store paketleri, mypy + tsc, Docker build, gerçek webhook alıcısı, JWKS e2e, k6 CI job'u, OTel extra doğrulaması | **TAMAM** (287 test, %92 kapsam) |
 | M10 | Enforcement foundation: Ed25519 grant, JWKS, keys CLI, admission webhook, Helm chart | **TAMAM** (308 test, %91 kapsam) |
 | M5 | Test katmanları: CLI, gerçek HTTP, eşzamanlılık, CI'da cosign + kapsam eşiği | **TAMAM** |
+| M11 | Veri düzlemi kardeş depolara ayrıldı: `agent-runner` (imzalı manifest + canlı grant altında çalıştırma, MCP şema onayı, bütçe ölçümü, run attestation) ve `evalkit` (içerik adresli dataset, imzalı eval kanıtı, regresyon kapısı). `runtime` SDK ham grant token'ını dışarı verir, `py.typed` yayınlanır | **TAMAM** |
+
+## Kardeş depolar
+
+Registry kontrol düzlemidir: neyin çalışabileceğini söyler. Çalıştığını ve kanıtlandığını
+gösteren iki depo ayrı yaşar, çünkü ikisi de bu servis olmadan da anlamlıdır:
+
+- **[agent-runner](https://github.com/ilkerhalil/agent-runner)** — `resolve` edilen imzalı manifesti
+  çalıştırır; araçları manifest allowlist'i + grant kapsamı + MCP kilidi üzerinden geçirir, model
+  bütçesini çağrı çağrı ölçer, her adımı span olarak yayımlar ve koşuyu attest eder.
+- **[evalkit](https://github.com/ilkerhalil/evalkit)** — registry'nin istediği kanıtı üretir:
+  içerik adresli dataset, sürümü kilitli harness, imzalı sonuç, baseline'a karşı regresyon kapısı.
+  Sonucu registry'nin kendi doğrulayıcısıyla doğrular; ayrı bir şema uydurmaz.
 
 ## Riskler
 
