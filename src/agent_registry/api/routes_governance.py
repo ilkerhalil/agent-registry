@@ -20,20 +20,60 @@ def upsert_tool(
 ):
     require_role(principal, "publisher", "security")
     target = catalog_tenant(principal, tenant)
-    store.upsert_tool(target, name, body.owner, body.description)
+    store.upsert_tool(
+        target,
+        name,
+        body.owner,
+        body.description,
+        schema_hash=body.schema_hash,
+        required_scopes=body.required_scopes,
+    )
     store.insert_audit(
         actor=principal.actor,
         action="catalog.tool.upsert",
         object_type="tool",
         object_id=name,
-        detail={"owner": body.owner, "tenant": target},
+        detail={
+            "owner": body.owner,
+            "tenant": target,
+            "schema_hash": body.schema_hash,
+            "required_scopes": body.required_scopes,
+        },
     )
     return {
         "tenant": target,
         "name": name,
         "owner": body.owner,
         "description": body.description,
+        "schema_hash": body.schema_hash,
+        "required_scopes": body.required_scopes,
     }
+
+
+@router.delete("/v1/catalogs/tools/{name}/approval")
+def revoke_tool_approval(
+    name: str,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    """Şema onayını geri alır: onaylanmamış araçla ajan çalıştırılamaz."""
+    require_role(principal, "publisher", "security")
+    target = catalog_tenant(principal, tenant)
+    cleared = store.clear_tool_approval(target, name)
+    if not cleared:
+        raise RegistryError(
+            f"tool {name!r} is not registered in tenant {target!r}",
+            status=404,
+            code="tool_not_found",
+        )
+    store.insert_audit(
+        actor=principal.actor,
+        action="catalog.tool.approval_revoked",
+        object_type="tool",
+        object_id=name,
+        detail={"tenant": target},
+    )
+    return {"tenant": target, "name": name, "schema_hash": None, "required_scopes": None}
 
 
 @router.put("/v1/catalogs/models/{name}")

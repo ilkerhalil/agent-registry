@@ -47,6 +47,9 @@ class GrantVerifyIn(BaseModel):
 class ToolIn(BaseModel):
     owner: str = Field(min_length=1)
     description: str = ""
+    # Onay: şema hash'i ve aracın istediği kapsamlar. Verilmezse önceki onay korunur.
+    schema_hash: str | None = Field(default=None, min_length=8)
+    required_scopes: list[str] | None = None
 
 
 class ModelIn(BaseModel):

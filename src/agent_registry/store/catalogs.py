@@ -7,30 +7,66 @@ from psycopg.types.json import Jsonb
 from ..db import connection
 
 
-def upsert_tool(tenant: str, name: str, owner: str, description: str = "") -> None:
+def upsert_tool(
+    tenant: str,
+    name: str,
+    owner: str,
+    description: str = "",
+    *,
+    schema_hash: str | None = None,
+    required_scopes: list[str] | None = None,
+) -> None:
+    """Sahip/açıklama her zaman yazılır; onay alanları yalnızca verilirse değişir.
+
+    `COALESCE` bilinçli: bir aracın sahibini düzeltmek, onaylanmış şema hash'ini
+    sessizce silmemeli. Onayı kaldırmanın yolu `clear_tool_approval`.
+    """
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO tool_catalog (tenant, name, owner, description)
-               VALUES (%s, %s, %s, %s)
+            """INSERT INTO tool_catalog
+                   (tenant, name, owner, description, schema_hash, required_scopes)
+               VALUES (%s, %s, %s, %s, %s, %s)
                ON CONFLICT (tenant, name) DO UPDATE
-                 SET owner = EXCLUDED.owner, description = EXCLUDED.description""",
-            (tenant, name, owner, description),
+                 SET owner = EXCLUDED.owner,
+                     description = EXCLUDED.description,
+                     schema_hash = COALESCE(EXCLUDED.schema_hash, tool_catalog.schema_hash),
+                     required_scopes = COALESCE(
+                         EXCLUDED.required_scopes, tool_catalog.required_scopes
+                     )""",
+            (
+                tenant,
+                name,
+                owner,
+                description,
+                schema_hash,
+                Jsonb(required_scopes) if required_scopes is not None else None,
+            ),
         )
+
+
+def clear_tool_approval(tenant: str, name: str) -> bool:
+    """Şema onayını geri alır. Kayıt yoksa False döner."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE tool_catalog
+                  SET schema_hash = NULL, required_scopes = NULL
+                WHERE tenant = %s AND name = %s""",
+            (tenant, name),
+        )
+        return cur.rowcount > 0
 
 
 def list_tools(tenant: str | None = None) -> list[dict]:
     """Kiracıya özel + global araçlar; aynı adda kiracı kaydı globali gölgeler."""
+    columns = "name, owner, description, tenant, schema_hash, required_scopes"
     if tenant and tenant != "*":
-        sql = """SELECT DISTINCT ON (name) name, owner, description, tenant
+        sql = f"""SELECT DISTINCT ON (name) {columns}
                    FROM tool_catalog
                   WHERE tenant IN ('*', %s)
                   ORDER BY name, (tenant = %s) DESC"""
         params: tuple = (tenant, tenant)
     else:
-        sql = (
-            "SELECT name, owner, description, tenant FROM tool_catalog "
-            "WHERE tenant = '*' ORDER BY name"
-        )
+        sql = f"SELECT {columns} FROM tool_catalog WHERE tenant = '*' ORDER BY name"
         params = ()
     with connection() as conn, conn.cursor() as cur:
         cur.execute(sql, params)

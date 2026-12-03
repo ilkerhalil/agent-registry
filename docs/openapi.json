@@ -41,7 +41,7 @@
         "type": "object"
       },
       "AgentManifest": {
-        "description": "Bir ajan sürümünün sözleşmesi. Değişmez: yeni sürüm = yeni manifest.",
+        "description": "Bir ajan s\u00fcr\u00fcm\u00fcn\u00fcn s\u00f6zle\u015fmesi. De\u011fi\u015fmez: yeni s\u00fcr\u00fcm = yeni manifest.",
         "properties": {
           "agent": {
             "title": "Agent",
@@ -374,6 +374,32 @@
             "minLength": 1,
             "title": "Owner",
             "type": "string"
+          },
+          "required_scopes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Scopes"
+          },
+          "schema_hash": {
+            "anyOf": [
+              {
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Hash"
           }
         },
         "required": [
@@ -503,7 +529,7 @@
     },
     "/metrics": {
       "get": {
-        "description": "Prometheus metin biçimi. Toplamlar kiracı kapsamlıdır (security rolü).",
+        "description": "Prometheus metin bi\u00e7imi. Toplamlar kirac\u0131 kapsaml\u0131d\u0131r (security rol\u00fc).",
         "operationId": "metrics_metrics_get",
         "parameters": [
           {
@@ -596,7 +622,7 @@
     },
     "/readyz": {
       "get": {
-        "description": "Readiness: veritabanı erişilebilir mi? Probe'lar için auth'suz.",
+        "description": "Readiness: veritaban\u0131 eri\u015filebilir mi? Probe'lar i\u00e7in auth'suz.",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {
@@ -3134,9 +3160,127 @@
         "summary": "Upsert Tool"
       }
     },
+    "/v1/catalogs/tools/{name}/approval": {
+      "delete": {
+        "description": "\u015eema onay\u0131n\u0131 geri al\u0131r: onaylanmam\u0131\u015f ara\u00e7la ajan \u00e7al\u0131\u015ft\u0131r\u0131lamaz.",
+        "operationId": "revoke_tool_approval_v1_catalogs_tools__name__approval_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-roles",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-tenants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Tool Approval"
+      }
+    },
     "/v1/catalogs/{kind}/{name}/impact": {
       "get": {
-        "description": "Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?",
+        "description": "Etki analizi: bu ara\u00e7/model aktif s\u00fcr\u00fcmlerde nerede kullan\u0131l\u0131yor?",
         "operationId": "catalog_impact_v1_catalogs__kind___name__impact_get",
         "parameters": [
           {
@@ -3263,7 +3407,7 @@
     },
     "/v1/export/audit": {
       "get": {
-        "description": "Uyum dışa aktarımı: JSONL; kayıtlar silinmez.",
+        "description": "Uyum d\u0131\u015fa aktar\u0131m\u0131: JSONL; kay\u0131tlar silinmez.",
         "operationId": "export_audit_v1_export_audit_get",
         "parameters": [
           {
@@ -3418,7 +3562,7 @@
     },
     "/v1/grants/verify": {
       "post": {
-        "description": "Araçlar imzalama anahtarını taşımadan grant'ı registry'ye doğrulatabilir.",
+        "description": "Ara\u00e7lar imzalama anahtar\u0131n\u0131 ta\u015f\u0131madan grant'\u0131 registry'ye do\u011frulatabilir.",
         "operationId": "verify_grant_endpoint_v1_grants_verify_post",
         "parameters": [
           {
@@ -3521,7 +3665,7 @@
     },
     "/v1/keys": {
       "get": {
-        "description": "Grant public key'leri (JWKS); araçlar imzalama sırrı taşımadan doğrular.",
+        "description": "Grant public key'leri (JWKS); ara\u00e7lar imzalama s\u0131rr\u0131 ta\u015f\u0131madan do\u011frular.",
         "operationId": "keys_v1_keys_get",
         "parameters": [
           {
