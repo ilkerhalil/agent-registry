@@ -151,6 +151,17 @@ def test_runtime_accepts_a_matching_grant(tmp_path):
     assert agent.grant["scopes"] == sorted(MANIFEST["data_scopes"])
 
 
+def test_runtime_exposes_the_raw_grant_token_for_per_call_verification(tmp_path):
+    """Çalıştırma katmanı kapsamı her araç çağrısında yeniden doğrulayabilmeli."""
+    agent = _runtime(tmp_path, _runtime_payload()).resolve("claim-triage")
+
+    assert agent.grant_token is not None
+    payload = verify_grant(agent.grant_token, _signer())
+    assert payload["scopes"] == sorted(MANIFEST["data_scopes"])
+    # Ham token imzalı olmalı: gövde + "." + imza.
+    assert len(agent.grant_token.rsplit(".", 1)) == 2
+
+
 def test_runtime_rejects_a_grant_for_another_agent(tmp_path):
     payload = _runtime_payload(grant_agent="other-agent")
 

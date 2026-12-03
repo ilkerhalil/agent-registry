@@ -418,6 +418,9 @@ welcome — especially about where a registry should *refuse* to be helpful.
 ## Further reading
 
 - [The three contracts](docs/article-three-contracts.md) — why each contract exists and what it stops
+- [agent-runner](https://github.com/ilkerhalil/agent-runner) — the runtime side: resolves this registry's
+  signed manifest, dispatches only approved tools (MCP schema hashes included), meters the budget and
+  attests each run
 
 ## License
 

@@ -45,6 +45,8 @@ class ResolvedAgent:
     expires_at: datetime
     region: str = "default"
     grant: dict | None = None
+    # Ham token: çalıştırma katmanı kapsamı her çağrıda yeniden doğrulasın diye tutulur.
+    grant_token: str | None = None
     from_cache: bool = False
 
     @property
@@ -260,8 +262,10 @@ class AgentRuntime:
             raise ResolutionError("manifest has expired")
 
         grant_payload: dict | None = None
+        grant_token: str | None = None
         grant = payload.get("grant")
         if grant:
+            grant_token = grant.get("token")
             try:
                 grant_payload = verify_grant(grant["token"], self._grant_verifier)
             except (GrantError, KeyError, TypeError) as exc:
@@ -289,6 +293,7 @@ class AgentRuntime:
             expires_at=expires_at,
             region=payload.get("region", "default"),
             grant=grant_payload,
+            grant_token=grant_token,
         )
 
     # -- önbellek ------------------------------------------------------------
