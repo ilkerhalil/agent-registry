@@ -126,3 +126,20 @@ def report_snapshot(tenant: str | None = None) -> dict:
         )
         unowned = cur.fetchone()["n"]
     return {**metrics, "coverage": coverage, "orphan_no_active": no_active, "unowned": unowned}
+
+
+def attestation_outcomes(tenant: str | None = None, hours: int = 24) -> dict[str, int]:
+    """Son N saatteki koşuların sonucu: ok / error / aborted / unknown."""
+    sql = (
+        "SELECT r.outcome, count(*) AS n FROM runtime_attestation r "
+        "JOIN agent a ON a.id = r.agent_id "
+        "WHERE r.reported_at > now() - make_interval(hours => %s)"
+    )
+    params: list[Any] = [hours]
+    if tenant:
+        sql += " AND a.tenant = %s"
+        params.append(tenant)
+    sql += " GROUP BY 1 ORDER BY 1"
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params)
+        return {row["outcome"]: row["n"] for row in cur.fetchall()}

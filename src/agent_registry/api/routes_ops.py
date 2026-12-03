@@ -35,6 +35,8 @@ def metrics(principal: PrincipalDep):
         "# TYPE agent_registry_blocked_versions_total gauge",
         "# HELP agent_registry_resolves_total Resolve calls by env",
         "# TYPE agent_registry_resolves_total counter",
+        "# HELP agent_registry_attestation_outcomes_total Runs by outcome in the last 24h",
+        "# TYPE agent_registry_attestation_outcomes_total gauge",
         "# HELP agent_registry_attestations_total Runtime attestations in the last 24h",
         "# TYPE agent_registry_attestations_total gauge",
         "# HELP agent_registry_runtime_coverage_ratio "
@@ -79,6 +81,10 @@ def metrics(principal: PrincipalDep):
         else:
             lines.append(f"agent_registry_attestations_total {coverage['attestations']}")
             lines.append(f"agent_registry_runtime_coverage_ratio {coverage['coverage_ratio']:.4f}")
+
+        for outcome, count in sorted(store.attestation_outcomes(tenant).items()):
+            suffix = f'outcome="{outcome}",{label}' if label else f'outcome="{outcome}"'
+            lines.append(f"agent_registry_attestation_outcomes_total{{{suffix}}} {count}")
     return PlainTextResponse("\n".join(lines) + "\n")
 
 

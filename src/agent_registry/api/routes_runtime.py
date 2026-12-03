@@ -47,6 +47,9 @@ def attest(tenant: str, name: str, body: AttestIn, principal: PrincipalDep):
         manifest_hash=body.manifest_hash,
         run_id=body.run_id,
         actor=principal.actor,
+        outcome=body.outcome,
+        error_code=body.error_code,
+        cost_usd=body.cost_usd,
     )
 
 

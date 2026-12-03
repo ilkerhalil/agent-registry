@@ -225,4 +225,8 @@ def test_attest_reports_the_resolved_version(tmp_path):
         "env": "prod",
         "region": "default",
         "run_id": "run-1",
+        # Eski davranış korunur: sonuç bilinmiyorsa 'unknown' gider, başarı varsayılmaz.
+        "outcome": "unknown",
+        "error_code": None,
+        "cost_usd": None,
     }

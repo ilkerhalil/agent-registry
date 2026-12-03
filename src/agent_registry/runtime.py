@@ -173,8 +173,16 @@ class AgentRuntime:
         self._write_cache(name, env, region, payload)
         return agent
 
-    def attest(self, agent: ResolvedAgent, run_id: str | None = None) -> dict:
-        """Yüklenen sürümü registry'ye bildirir; kapsama metriği buradan beslenir."""
+    def attest(
+        self,
+        agent: ResolvedAgent,
+        run_id: str | None = None,
+        *,
+        outcome: str = "unknown",
+        error_code: str | None = None,
+        cost_usd: float | None = None,
+    ) -> dict:
+        """Yüklenen sürümü bildirir; kapsama ve başarısızlık metrikleri buradan beslenir."""
         run_id = run_id or uuid.uuid4().hex
         body = {
             "version": agent.version,
@@ -182,6 +190,9 @@ class AgentRuntime:
             "env": agent.env,
             "region": agent.region,
             "run_id": run_id,
+            "outcome": outcome,
+            "error_code": error_code,
+            "cost_usd": cost_usd,
         }
         return self._post(self._attest_url(agent.agent), self._api_key, body, self.timeout)
 

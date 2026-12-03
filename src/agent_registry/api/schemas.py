@@ -1,6 +1,6 @@
 """İstek gövdeleri."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -37,6 +37,10 @@ class AttestIn(BaseModel):
     env: str = "prod"
     region: str = "default"
     run_id: str = Field(min_length=1, max_length=200)
+    # Sonuç: eski istemciler göndermez, 'unknown' olarak kalır (başarı sayılmaz).
+    outcome: Literal["ok", "error", "aborted", "unknown"] = "unknown"
+    error_code: str | None = Field(default=None, max_length=120)
+    cost_usd: float | None = Field(default=None, ge=0)
 
 
 class GrantVerifyIn(BaseModel):

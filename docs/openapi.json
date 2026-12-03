@@ -127,14 +127,49 @@
       },
       "AttestIn": {
         "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
           "env": {
             "default": "prod",
             "title": "Env",
             "type": "string"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
           "manifest_hash": {
             "minLength": 1,
             "title": "Manifest Hash",
+            "type": "string"
+          },
+          "outcome": {
+            "default": "unknown",
+            "enum": [
+              "ok",
+              "error",
+              "aborted",
+              "unknown"
+            ],
+            "title": "Outcome",
             "type": "string"
           },
           "region": {

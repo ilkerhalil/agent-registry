@@ -160,6 +160,9 @@ def attest(
     actor: str,
     region: str = "default",
     source_ip: str | None = None,
+    outcome: str = "unknown",
+    error_code: str | None = None,
+    cost_usd: float | None = None,
 ) -> dict:
     """Runtime'ın yüklediği sürümü kaydeder; aktif deployment ile eşleşmezse fail-closed."""
     with transaction():
@@ -220,6 +223,9 @@ def attest(
             manifest_hash=manifest_hash,
             run_id=run_id,
             reported_by=actor,
+            outcome=outcome,
+            error_code=error_code,
+            cost_usd=cost_usd,
         )
         if row is None:
             return {"recorded": False, "run_id": run_id, "reason": "duplicate run_id"}
@@ -230,7 +236,13 @@ def attest(
             object_type="version",
             object_id=f"{tenant}/{name}@{version}",
             after_hash=manifest_hash,
-            detail={"env": env, "region": region, "run_id": run_id},
+            detail={
+                "env": env,
+                "region": region,
+                "run_id": run_id,
+                "outcome": outcome,
+                "error_code": error_code,
+            },
             source_ip=source_ip,
         )
     return {"recorded": True, "run_id": run_id, "attested_at": row["reported_at"]}

@@ -40,7 +40,13 @@ from .deployments import (
     stop_deployments,
     stop_env_deployments,
 )
-from .metrics import coverage_snapshot, metrics_snapshot, report_snapshot, resolve_counts
+from .metrics import (
+    attestation_outcomes,
+    coverage_snapshot,
+    metrics_snapshot,
+    report_snapshot,
+    resolve_counts,
+)
 from .policies import insert_policy, list_policies
 from .promotions import (
     count_approvals,
@@ -70,6 +76,7 @@ from .webhooks import (
 
 __all__ = [
     "active_scopes_by_team",
+    "attestation_outcomes",
     "agent_versions_using",
     "audit_events",
     "audit_events_before",
