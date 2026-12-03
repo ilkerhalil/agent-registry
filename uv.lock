@@ -13,6 +13,7 @@ name = "agent-registry"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
+    { name = "agent-registry-sdk" },
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "psycopg", extra = ["binary", "pool"] },
@@ -40,6 +41,7 @@ otel = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agent-registry-sdk", editable = "../agent-registry-sdk" },
     { name = "cryptography", specifier = ">=43" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
@@ -59,6 +61,29 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 provides-extras = ["dev", "otel"]
+
+[[package]]
+name = "agent-registry-sdk"
+version = "0.1.0"
+source = { editable = "../agent-registry-sdk" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=42" },
+    { name = "pydantic", specifier = ">=2.7" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-cov", specifier = ">=5.0" },
+    { name = "ruff", specifier = ">=0.7" },
+]
 
 [[package]]
 name = "annotated-doc"

@@ -1,8 +1,9 @@
 """İmzalı çözümleme ve çalışma zamanı attestation'ı."""
 
 import hashlib
-import json
 from datetime import UTC, datetime, timedelta
+
+from agent_registry_sdk.payload import build_signed_payload
 
 from .. import store
 from ..config import get_settings
@@ -10,30 +11,6 @@ from ..db import transaction
 from ..grants import issue_grant
 from ..signers import get_grant_signer, get_signer
 from .common import RegistryError
-
-
-def build_signed_payload(
-    *,
-    agent: str,
-    tenant: str,
-    version: str,
-    env: str,
-    manifest_hash: str,
-    expires_at: str,
-    region: str | None = None,
-) -> str:
-    """resolve yanıtının imzalanan gövdesi — runtime da aynı biçimi doğrular."""
-    payload = {
-        "agent": agent,
-        "tenant": tenant,
-        "version": version,
-        "env": env,
-        "manifest_hash": manifest_hash,
-        "expires_at": expires_at,
-    }
-    if region is not None:
-        payload["region"] = region
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 
 def _pick_canary(

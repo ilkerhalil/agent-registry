@@ -11,8 +11,6 @@ beklenen hash ile karşılaştırılabilir.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import re
 import tempfile
@@ -20,19 +18,20 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol
 
+from agent_registry_sdk.canonical import artifact_key, canonical_bytes
+
+__all__ = [
+    "ArtifactError",
+    "ArtifactStore",
+    "FileSystemStore",
+    "S3Store",
+    "artifact_key",
+    "canonical_bytes",
+]
+
 
 class ArtifactError(Exception):
     pass
-
-
-def canonical_bytes(payload: dict) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
-        "utf-8"
-    )
-
-
-def artifact_key(data: bytes) -> str:
-    return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
 class ArtifactStore(Protocol):

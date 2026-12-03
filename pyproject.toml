@@ -13,6 +13,7 @@ classifiers = [
     "Framework :: FastAPI",
 ]
 dependencies = [
+    "agent-registry-sdk",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "psycopg[binary,pool]>=3.2",
@@ -40,6 +41,9 @@ otel = [
 
 [project.scripts]
 agent-registry = "agent_registry.cli:main"
+
+[tool.uv.sources]
+agent-registry-sdk = { path = "../agent-registry-sdk", editable = true }
 
 [build-system]
 requires = ["hatchling"]
