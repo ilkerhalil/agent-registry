@@ -22,6 +22,54 @@ def _pick_canary(
     return int(digest, 16) % 100 < weight
 
 
+def region_chain(settings, region: str) -> list[str]:
+    """İstenen bölge + açık failover zinciri + (açıksa) `default`."""
+    chain = [region]
+    for candidate in settings.region_failover.get(region, []):
+        if candidate not in chain:
+            chain.append(candidate)
+    if settings.region_fallback and "default" not in chain:
+        chain.append("default")
+    return chain
+
+
+def drain(
+    *,
+    tenant: str,
+    name: str,
+    env: str,
+    region: str,
+    actor: str,
+    source_ip: str | None = None,
+) -> dict:
+    """Bir bölgedeki deployment'ı çeker; resolve artık o bölgeyi seçmez.
+
+    Drain geri alınmaz: bölgeyi yeniden açmak yeni bir terfi (promote) işidir.
+    """
+    with transaction():
+        agent = store.get_agent(tenant, name)
+        if not agent:
+            raise RegistryError(
+                f"{tenant}/{name} is not registered", status=404, code="agent_not_found"
+            )
+        row = store.set_deployment_status(agent["id"], env, region, "draining")
+        if row is None:
+            raise RegistryError(
+                f"{tenant}/{name} has no active deployment in {env}/{region}",
+                status=404,
+                code="deployment_not_found",
+            )
+        store.insert_audit(
+            actor=actor,
+            action="deployment.drain",
+            object_type="agent",
+            object_id=f"{tenant}/{name}",
+            detail={"env": env, "region": region},
+            source_ip=source_ip,
+        )
+    return {"drained": True, "env": env, "region": region}
+
+
 def resolve(
     *,
     tenant: str,
@@ -41,20 +89,24 @@ def resolve(
         raise RegistryError(f"{tenant}/{name} is retired", status=404, code="agent_retired")
 
     settings = get_settings()
-    active = store.get_active_deployment(agent["id"], env, region)
-    canary = store.get_canary_deployment(agent["id"], env, region)
-    fallback = False
-    if not active and not canary and settings.region_fallback and region != "default":
-        active = store.get_active_deployment(agent["id"], env, "default")
-        canary = store.get_canary_deployment(agent["id"], env, "default")
-        fallback = active is not None or canary is not None
+    chain = region_chain(settings, region)
+    active = canary = None
+    served_region = None
+    for candidate in chain:
+        active = store.get_active_deployment(agent["id"], env, candidate)
+        canary = store.get_canary_deployment(agent["id"], env, candidate)
+        if active or canary:
+            served_region = candidate
+            break
+    fallback = served_region is not None and served_region != region
 
     version = active
     if not version:
         raise RegistryError(
-            f"no active version of {tenant}/{name} in {env}/{region}",
+            f"no active version of {tenant}/{name} in {env}/{' or '.join(chain)}",
             status=404,
             code="no_active_deployment",
+            detail={"regions_tried": chain},
         )
 
     is_canary = False
@@ -62,7 +114,12 @@ def resolve(
         canary
         and routing_key
         and _pick_canary(
-            routing_key, tenant, name, env, region, int(canary.get("canary_weight") or 0)
+            routing_key,
+            tenant,
+            name,
+            env,
+            served_region or region,
+            int(canary.get("canary_weight") or 0),
         )
     ):
         version = canary
@@ -101,11 +158,13 @@ def resolve(
         after_hash=version["manifest_hash"],
         detail={
             "env": env,
-            "region": region,
+            "region": served_region or region,
+            "requested_region": region,
             "version": version["semver"],
             "tenant": tenant,
             "canary": is_canary,
             "fallback": fallback,
+            "region_chain": chain,
         },
         source_ip=source_ip,
     )
@@ -118,6 +177,9 @@ def resolve(
         "region": region,
         "canary": is_canary,
         "fallback": fallback,
+        # İmza istenen bölgeyi kapsar; hangi bölgenin servis ettiği ayrı alanda.
+        "served_region": served_region or region,
+        "region_chain": chain,
         "manifest": version["manifest_json"],
         "manifest_hash": version["manifest_hash"],
         "signature": signature,

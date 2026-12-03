@@ -116,6 +116,20 @@ def validate_version(
     )
 
 
+@router.post("/v1/agents/{tenant}/{name}/deployments/{env}/{region}:drain")
+def drain_deployment(
+    tenant: str,
+    name: str,
+    env: str,
+    region: str,
+    principal: PrincipalDep,
+):
+    """Bölgeyi trafikten çıkarır: resolve o bölgeyi atlar, zincirdeki sıradakine düşer."""
+    require_role(principal, "publisher")
+    require_tenant(principal, tenant)
+    return service.drain(tenant=tenant, name=name, env=env, region=region, actor=principal.actor)
+
+
 @router.post("/v1/agents/{tenant}/{name}/versions/{semver}:promote")
 def promote_version(
     tenant: str,

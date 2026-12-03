@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 0
     # Bölge deployment'ı yoksa `default` bölgesine düş (varsayılan kapalı, fail-closed).
     region_fallback: bool = False
+    # Açık bölge zinciri: {"eu": ["us", "default"]}. İstenen bölge boşsa sırayla denenir.
+    region_failover: dict[str, list[str]] = {}
     # Grant imzası: Ed25519 özel/public anahtar yolları ve aktif kid.
     # Tanımlı değilse grant, manifest imza backend'ine düşer (geriye uyumlu).
     grant_signing_key_path: str | None = None

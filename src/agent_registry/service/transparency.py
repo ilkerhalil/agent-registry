@@ -12,6 +12,7 @@ from .. import store
 from ..config import get_settings
 from ..signers import get_signer
 from ..transparency import (
+    consistency_proof,
     inclusion_proof,
     leaf_hash,
     leaf_payload,
@@ -50,5 +51,27 @@ def proof(audit_id: int) -> dict:
         "leaf": leaf_payload(rows[index]),
         "leaf_hash": leaves[index],
         "proof": inclusion_proof(leaves, index),
+        **root(),
+    }
+
+
+def consistency(from_size: int) -> dict:
+    """Eski kökün bugünkü kökün ön eki olduğunu kanıtlar.
+
+    `from_root` istemcinin sakladığı kökle karşılaştırılır: aynıysa aradaki
+    satırlar silinmemiş, yalnız eklenmiştir.
+    """
+    rows = store.audit_tree_rows()
+    leaves = [leaf_hash(row) for row in rows]
+    if not 1 <= from_size <= len(leaves):
+        raise RegistryError(
+            f"from_size {from_size} is outside a tree of size {len(leaves)}",
+            status=422,
+            code="invalid_from_size",
+        )
+    return {
+        "from_size": from_size,
+        "from_root": merkle_root(leaves[:from_size]),
+        "proof": consistency_proof(leaves, from_size),
         **root(),
     }

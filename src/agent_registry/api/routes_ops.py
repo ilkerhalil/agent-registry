@@ -35,6 +35,8 @@ def metrics(principal: PrincipalDep):
         "# TYPE agent_registry_blocked_versions_total gauge",
         "# HELP agent_registry_resolves_total Resolve calls by env",
         "# TYPE agent_registry_resolves_total counter",
+        "# HELP agent_registry_region_failovers_total Resolves served by another region",
+        "# TYPE agent_registry_region_failovers_total gauge",
         "# HELP agent_registry_attestation_outcomes_total Runs by outcome in the last 24h",
         "# TYPE agent_registry_attestation_outcomes_total gauge",
         "# HELP agent_registry_attestations_total Runtime attestations in the last 24h",
@@ -81,6 +83,15 @@ def metrics(principal: PrincipalDep):
         else:
             lines.append(f"agent_registry_attestations_total {coverage['attestations']}")
             lines.append(f"agent_registry_runtime_coverage_ratio {coverage['coverage_ratio']:.4f}")
+
+        for route_name, count in sorted(store.failover_counts(tenant).items()):
+            requested, served = route_name.split("->", 1)
+            suffix = (
+                f'from="{requested}",to="{served}",{label}'
+                if label
+                else f'from="{requested}",to="{served}"'
+            )
+            lines.append(f"agent_registry_region_failovers_total{{{suffix}}} {count}")
 
         for outcome, count in sorted(store.attestation_outcomes(tenant).items()):
             suffix = f'outcome="{outcome}",{label}' if label else f'outcome="{outcome}"'
@@ -160,3 +171,13 @@ def transparency_proof(
     """Bir audit satırının ağaca dahil olduğunu kanıtlar (security rolü)."""
     require_role(principal, "security")
     return service.transparency_proof(audit_id)
+
+
+@router.get("/v1/transparency/consistency")
+def transparency_consistency(
+    principal: PrincipalDep,
+    from_size: Annotated[int, Query(ge=1)],
+):
+    """`from_size` kökünün bugünkü kökün ön eki olduğunu kanıtlar (security rolü)."""
+    require_role(principal, "security")
+    return service.transparency_consistency(from_size)

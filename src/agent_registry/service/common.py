@@ -9,11 +9,20 @@ from ..config import get_settings
 
 
 class RegistryError(Exception):
-    def __init__(self, message: str, status: int = 400, code: str = "registry_error"):
+    """API hatası. `detail` istemciye yapılandırılmış ek bilgi taşır (ör. denenen bölgeler)."""
+
+    def __init__(
+        self,
+        message: str,
+        status: int = 400,
+        code: str = "registry_error",
+        detail: dict | None = None,
+    ):
         super().__init__(message)
         self.message = message
         self.status = status
         self.code = code
+        self.detail = detail or {}
 
 
 def _artifact_store() -> FileSystemStore:

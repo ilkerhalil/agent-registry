@@ -1,5 +1,7 @@
 """FastAPI uygulaması: middleware, router'lar ve hata eşlemesi."""
 
+from typing import Any
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from psycopg.errors import IntegrityError
@@ -36,10 +38,10 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RegistryError)
     async def _registry_error(_request, exc: RegistryError):
-        return JSONResponse(
-            status_code=exc.status,
-            content={"error": exc.code, "message": exc.message},
-        )
+        content: dict[str, Any] = {"error": exc.code, "message": exc.message}
+        if exc.detail:
+            content["detail"] = exc.detail
+        return JSONResponse(status_code=exc.status, content=content)
 
     @app.exception_handler(AuthError)
     async def _auth_error(_request, exc: AuthError):

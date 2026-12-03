@@ -145,3 +145,43 @@ def insert_attestation(
             ),
         )
         return cur.fetchone()
+
+
+def get_deployment(agent_id: int, env: str, region: str = "default") -> dict | None:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT * FROM deployment
+                WHERE agent_id = %s AND env = %s AND region = %s
+                ORDER BY deployed_at DESC LIMIT 1""",
+            (agent_id, env, region),
+        )
+        return cur.fetchone()
+
+
+def set_deployment_status(agent_id: int, env: str, region: str, status: str) -> dict | None:
+    """Aktif deployment'ın durumunu değiştirir (draining = resolve artık seçmez)."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE deployment SET status = %s
+                WHERE agent_id = %s AND env = %s AND region = %s AND status = 'active'
+                RETURNING id, env, region, status, version_id""",
+            (status, agent_id, env, region),
+        )
+        return cur.fetchone()
+
+
+def failover_counts(tenant: str | None = None, hours: int = 24) -> dict[str, int]:
+    """Son N saatte hangi bölgeden hangi bölgeye düşüldü."""
+    sql = (
+        "SELECT detail->>'requested_region' AS requested, detail->>'region' AS served, "
+        "count(*) AS n FROM audit_event "
+        "WHERE action = 'version.resolve' AND detail->>'fallback' = 'true'"
+    )
+    params: list[Any] = []
+    if tenant:
+        sql += " AND detail->>'tenant' = %s"
+        params.append(tenant)
+    sql += " GROUP BY 1, 2 ORDER BY 1, 2"
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(sql, params)
+        return {f"{row['requested']}->{row['served']}": row["n"] for row in cur.fetchall()}

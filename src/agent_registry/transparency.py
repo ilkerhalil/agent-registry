@@ -109,3 +109,96 @@ def root_payload(tree_size: int, root_hash: str, signed_at: str) -> str:
         sort_keys=True,
         separators=(",", ":"),
     )
+
+
+def _subtree_hash(leaves: list[str], start: int, size: int) -> str:
+    """`leaves[start:start+size]` aralığının Merkle kökü (kendi içinde dengeli)."""
+    if size == 1:
+        return leaves[start]
+    split = 1
+    while split * 2 < size:
+        split *= 2
+    return _node(
+        _subtree_hash(leaves, start, split),
+        _subtree_hash(leaves, start + split, size - split),
+    )
+
+
+def _consistent_subproof(m: int, leaves: list[str], start: int, size: int, complete: bool):
+    if m == size:
+        if complete:
+            return []
+        return [_subtree_hash(leaves, start, size)]
+
+    split = 1
+    while split * 2 < size:
+        split *= 2
+
+    if m <= split:
+        return [
+            *_consistent_subproof(m, leaves, start, split, complete),
+            _subtree_hash(leaves, start + split, size - split),
+        ]
+    return [
+        *_consistent_subproof(m - split, leaves, start + split, size - split, False),
+        _subtree_hash(leaves, start, split),
+    ]
+
+
+def consistency_proof(leaves: list[str], from_size: int) -> list[str]:
+    """`from_size` ağacının bugünkü ağaca dahil olduğunu kanıtlayan düğümler.
+
+    Kanıt "eski kök yeni kökün ön eki" der; boş liste iki ağacın aynı olduğu
+    anlamına gelir.
+    """
+    if not 1 <= from_size <= len(leaves):
+        raise IndexError(f"from_size {from_size} is outside a tree of size {len(leaves)}")
+    if from_size == len(leaves):
+        return []
+    return _consistent_subproof(from_size, leaves, 0, len(leaves), True)
+
+
+def verify_consistency(
+    from_size: int,
+    from_root: str,
+    to_size: int,
+    to_root: str,
+    proof: list[str],
+) -> bool:
+    """RFC 9162 §2.1.4.2 doğrulaması: eski kök, yeni kökün ön eki mi?"""
+    if from_size < 1 or to_size < from_size:
+        return False
+    if from_size == to_size:
+        return not proof and hmac.compare_digest(from_root, to_root)
+
+    path = list(proof)
+    if from_size & (from_size - 1) == 0:  # tam kuvvet: eski kök yolun başında
+        path = [from_root, *path]
+    if not path:
+        return False
+
+    fn, sn = from_size - 1, to_size - 1
+    while fn & 1:
+        fn >>= 1
+        sn >>= 1
+
+    old_node = new_node = path[0]
+    for node in path[1:]:
+        if sn == 0:
+            return False
+        if fn & 1 or fn == sn:
+            old_node = _node(node, old_node)
+            new_node = _node(node, new_node)
+            while fn and not fn & 1:
+                fn >>= 1
+                sn >>= 1
+        else:
+            new_node = _node(new_node, node)
+        fn >>= 1
+        sn >>= 1
+
+    return (
+        sn == 0
+        and hmac.compare_digest(old_node, from_root)
+        and hmac.compare_digest(new_node, to_root)
+    )

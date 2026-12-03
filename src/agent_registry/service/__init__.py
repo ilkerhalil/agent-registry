@@ -1,5 +1,7 @@
 """İş kuralları — public yüzey. Modüller: registry, lifecycle, resolve, catalogs."""
 
+from agent_registry_sdk.payload import build_signed_payload
+
 from .catalogs import load_catalog_data
 from .common import RegistryError
 from .lifecycle import (
@@ -19,7 +21,8 @@ from .registry import (
     register_agent,
     validate_version,
 )
-from .resolve import attest, build_signed_payload, resolve
+from .resolve import attest, drain, region_chain, resolve
+from .transparency import consistency as transparency_consistency
 from .transparency import proof as transparency_proof
 from .transparency import root as transparency_root
 from .webhooks import list_webhooks, upsert_webhook
@@ -28,6 +31,7 @@ __all__ = [
     "RegistryError",
     "approve_promotion",
     "attest",
+    "drain",
     "build_signed_payload",
     "create_version",
     "eval_evidence",
@@ -39,10 +43,12 @@ __all__ = [
     "promote_version",
     "promotion_context",
     "register_agent",
+    "region_chain",
     "retire_agent",
     "rollback_version",
     "resolve",
     "transition",
+    "transparency_consistency",
     "transparency_proof",
     "transparency_root",
     "upsert_policy",
