@@ -14,6 +14,13 @@ COPY src ./src
 COPY sql ./sql
 COPY catalogs ./catalogs
 
+# İstemci sözleşmesi kardeş pakette; imaj onu pinlenmiş ref'ten çeker (git gerekmez).
+ARG SDK_REF=main
+RUN python -c "import io, tarfile, urllib.request; \
+url = 'https://codeload.github.com/ilkerhalil/agent-registry-sdk/tar.gz/refs/heads/' + '${SDK_REF}'; \
+tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url).read())).extractall('/tmp/sdk')" \
+ && mv /tmp/sdk/agent-registry-sdk-* /agent-registry-sdk
+
 RUN uv sync --frozen --no-dev
 
 EXPOSE 8100
