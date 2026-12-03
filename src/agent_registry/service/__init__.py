@@ -20,6 +20,8 @@ from .registry import (
     validate_version,
 )
 from .resolve import attest, build_signed_payload, resolve
+from .transparency import proof as transparency_proof
+from .transparency import root as transparency_root
 from .webhooks import list_webhooks, upsert_webhook
 
 __all__ = [
@@ -41,6 +43,8 @@ __all__ = [
     "rollback_version",
     "resolve",
     "transition",
+    "transparency_proof",
+    "transparency_root",
     "upsert_policy",
     "upsert_webhook",
     "validate_version",

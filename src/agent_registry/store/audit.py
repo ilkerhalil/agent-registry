@@ -101,3 +101,14 @@ def audit_events(
     with connection() as conn, conn.cursor() as cur:
         cur.execute(sql, params)
         return cur.fetchall()
+
+
+def audit_tree_rows() -> list[dict]:
+    """Şeffaflık defteri için tüm satırlar, id sırasıyla (kanonik yaprak sırası)."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, actor, action, object_type, object_id,
+                      before_hash, after_hash, ts
+                 FROM audit_event ORDER BY id"""
+        )
+        return cur.fetchall()

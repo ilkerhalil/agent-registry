@@ -1,0 +1,111 @@
+"""Şeffaflık defteri: denetim izinin Merkle kökü ve dahil etme kanıtı.
+
+Veritabanı trigger'ı `UPDATE`/`DELETE`'i reddeder, ama trigger'ı düşürebilen bir
+süper yönetici tarihçeyi yeniden yazabilir. Bunu *imkânsız* yapmanın yolu, kökü
+dışarıya yayımlamak: herkes elindeki kaydı köke kadar doğrulayabilir, sonradan
+eklenen ya da değiştirilen bir satır kökü değiştirir.
+
+Tasarım bilinçli olarak küçük:
+
+- yaprak = audit satırının kanonik JSON'u (id, actor, action, object, hash'ler, ts)
+- iç düğüm = sha256("node:" + sol + sağ); tek kalan düğüm yukarı taşınır (RFC 6962 tarzı)
+- kanıt = kardeş hash'lerin yönüyle listesi; `verify_inclusion` kökü yeniden üretir
+- kök, registry'nin imza anahtarıyla imzalanır: `{tree_size, root_hash, signed_at}`
+
+Kapsam dışı: kayıt (append-only log) sunucusu, tutarlılık kanıtı (consistency
+proof). Tek başına dahil etme kanıtı "bu satır bu kökte" der; "kök geçen seferkinin
+devamı" demez.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+from hashlib import sha256
+from typing import Any
+
+LEAF_PREFIX = "leaf:"
+NODE_PREFIX = "node:"
+EMPTY_ROOT = "sha256:" + sha256(b"empty").hexdigest()
+
+
+def leaf_payload(row: dict[str, Any]) -> dict[str, Any]:
+    """Yaprak, satırın kimliği ve içeriği üzerinden tanımlanır — detail hariç.
+
+    `detail` serbest biçimli bir JSONB; kanonikleştirmek alan ekleyen her
+    değişikliği geriye dönük olarak kırar. Kimlik ve hash alanları yeterli.
+    """
+    return {
+        "id": int(row["id"]),
+        "actor": row["actor"],
+        "action": row["action"],
+        "object_type": row["object_type"],
+        "object_id": row["object_id"],
+        "before_hash": row.get("before_hash"),
+        "after_hash": row.get("after_hash"),
+        "ts": row["ts"].isoformat() if hasattr(row["ts"], "isoformat") else str(row["ts"]),
+    }
+
+
+def leaf_hash(row: dict[str, Any]) -> str:
+    body = json.dumps(leaf_payload(row), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + sha256((LEAF_PREFIX + body).encode("utf-8")).hexdigest()
+
+
+def _node(left: str, right: str) -> str:
+    return "sha256:" + sha256((NODE_PREFIX + left + "|" + right).encode("utf-8")).hexdigest()
+
+
+def _levels(leaves: list[str]) -> list[list[str]]:
+    levels = [list(leaves)]
+    while len(levels[-1]) > 1:
+        current = levels[-1]
+        merged = [
+            _node(current[i], current[i + 1]) if i + 1 < len(current) else current[i]
+            for i in range(0, len(current), 2)
+        ]
+        levels.append(merged)
+    return levels
+
+
+def merkle_root(leaves: list[str]) -> str:
+    if not leaves:
+        return EMPTY_ROOT
+    return _levels(leaves)[-1][0]
+
+
+def inclusion_proof(leaves: list[str], index: int) -> list[dict[str, str]]:
+    if not 0 <= index < len(leaves):
+        raise IndexError(f"leaf index {index} is outside a tree of size {len(leaves)}")
+
+    proof: list[dict[str, str]] = []
+    levels = _levels(leaves)
+    position = index
+    for level in levels[:-1]:
+        if position % 2 == 1:
+            proof.append({"side": "left", "hash": level[position - 1]})
+        elif position + 1 < len(level):
+            proof.append({"side": "right", "hash": level[position + 1]})
+        position //= 2
+    return proof
+
+
+def verify_inclusion(leaf: str, index: int, proof: list[dict[str, str]], root: str) -> bool:
+    node = leaf
+    for step in proof:
+        sibling = step.get("hash", "")
+        if step.get("side") == "left":
+            node = _node(sibling, node)
+        elif step.get("side") == "right":
+            node = _node(node, sibling)
+        else:
+            return False
+    return hmac.compare_digest(node, root)
+
+
+def root_payload(tree_size: int, root_hash: str, signed_at: str) -> str:
+    return json.dumps(
+        {"tree_size": tree_size, "root_hash": root_hash, "signed_at": signed_at},
+        sort_keys=True,
+        separators=(",", ":"),
+    )

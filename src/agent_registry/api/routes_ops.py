@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from fastapi.responses import PlainTextResponse
 
-from .. import store
+from .. import service, store
 from ..auth import require_role
 from ..service import RegistryError
 from .deps import PrincipalDep, catalog_tenant
@@ -137,3 +137,20 @@ def audit(
     )
     next_before_id = events[-1]["id"] if len(events) == limit else None
     return {"events": events, "next_before_id": next_before_id}
+
+
+@router.get("/v1/transparency/root")
+def transparency_root(principal: PrincipalDep):
+    """Denetim izinin Merkle kökü, registry anahtarıyla imzalı (security rolü)."""
+    require_role(principal, "security")
+    return service.transparency_root()
+
+
+@router.get("/v1/transparency/proof")
+def transparency_proof(
+    principal: PrincipalDep,
+    audit_id: Annotated[int, Query(ge=1)],
+):
+    """Bir audit satırının ağaca dahil olduğunu kanıtlar (security rolü)."""
+    require_role(principal, "security")
+    return service.transparency_proof(audit_id)

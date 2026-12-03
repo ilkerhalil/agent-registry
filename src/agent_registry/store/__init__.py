@@ -14,7 +14,13 @@ from .agents import (
     retire_agent,
     stop_agent_deployments,
 )
-from .audit import audit_events, audit_events_before, audit_export, insert_audit
+from .audit import (
+    audit_events,
+    audit_events_before,
+    audit_export,
+    audit_tree_rows,
+    insert_audit,
+)
 from .catalogs import (
     agent_versions_using,
     clear_tool_approval,
@@ -68,6 +74,7 @@ __all__ = [
     "audit_events",
     "audit_events_before",
     "audit_export",
+    "audit_tree_rows",
     "clear_tool_approval",
     "count_agents",
     "count_approvals",
