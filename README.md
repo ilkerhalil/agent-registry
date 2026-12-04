@@ -1,10 +1,10 @@
-# Agent Registry
+# docket — the registry for agents
 
 [![CI](https://github.com/ilkerhalil/agent-registry/actions/workflows/ci.yml/badge.svg)](https://github.com/ilkerhalil/agent-registry/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 
-**A small service that makes "which agent is allowed to run, and with what access?" an answerable question.**
+**docket is a small service that makes "which agent is allowed to run, and with what access?" an answerable question.**
 
 Agents multiply faster than anyone tracks them: copies of the same agent, versions with no owner,
 no record of what data a given version could reach. A wiki page does not fix this, because a list
