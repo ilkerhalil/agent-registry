@@ -18,6 +18,8 @@ class ApiKey(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Yerel geliştirme varsayılanı: docker-compose'daki kimlik bilgileriyle aynı.
+    # Gerçek parola kodda durmaz; üretimde DATABASE_URL ortamdan/secret'tan gelir.
     database_url: str = "postgresql://registry:registry@127.0.0.1:5433/agentregistry"
     # Gömülü varsayılan anahtar yoktur: boşsa HmacSigner/`serve` fail-closed davranır.
     registry_signing_key: str = ""

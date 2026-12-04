@@ -1,12 +1,21 @@
 import json
 import os
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
 
-from agent_registry.api import app
-from agent_registry.config import get_settings
-from agent_registry.db import close_pool, init_schema, pool
+from tests.dbtest import test_database_url
+
+os.environ["DATABASE_URL"] = test_database_url()
+print(
+    f"[tests] database: {os.environ['DATABASE_URL'].rsplit('/', 1)[-1]}",
+    file=sys.stderr,
+)
+
+from agent_registry.api import app  # noqa: E402
+from agent_registry.config import get_settings  # noqa: E402
+from agent_registry.db import close_pool, init_schema, pool  # noqa: E402
 
 API_KEYS = {
     "pub-denizbank": {"actor": "ci-bot", "roles": ["publisher"], "tenants": ["denizbank"]},

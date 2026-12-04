@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from agent_registry_sdk.signing import SignerError
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from psycopg.errors import IntegrityError
@@ -42,6 +43,17 @@ def create_app() -> FastAPI:
         if exc.detail:
             content["detail"] = exc.detail
         return JSONResponse(status_code=exc.status, content=content)
+
+    @app.exception_handler(SignerError)
+    async def _signer_error(_request, exc: SignerError):
+        """İmza anahtarı yoksa 500 değil, anlaşılır bir 503: fail-closed."""
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": "signer_unavailable",
+                "message": f"signing is not configured: {exc}",
+            },
+        )
 
     @app.exception_handler(AuthError)
     async def _auth_error(_request, exc: AuthError):

@@ -364,16 +364,24 @@ eval artifacts, cosign for signatures, Prometheus for metrics.
 ## Tests
 
 ```bash
-uv run pytest                                   # 308 tests; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 370 tests; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
 
-308 tests, 91% line coverage, CI green on every push. Deliberately not split by marker:
+The suite runs against its **own** database: `DATABASE_URL`'s name gets a `_test` suffix
+(`agentregistry` → `agentregistry_test`), created on first run. This matters because every test
+truncates all tables — pointing the suite at the demo database would erase it. The package refuses
+to run against a name that does not end in `_test`, and `REGISTRY_TEST_DATABASE_URL` overrides the
+target (same rule applies). The demo/e2e database is never touched.
+
+370 tests, 91% line coverage, CI green on every push. Deliberately not split by marker:
 
 - **Pure unit** — `manifest`, `signing`, `signers`, `states`, `gate`, `artifacts` with a fake S3 client.
 - **Integration** — everything else against a real Postgres, schema applied per session, tables
   truncated between tests.
+- **Test-database contract** — `test_dbtest.py` pins the derivation rule and proves a shared
+  database is refused instead of truncated.
 - **Real network** — `test_http_e2e.py` starts uvicorn on a free port and drives the runtime SDK over
   HTTP, covering auth headers, real JSON and the `urllib` path.
 - **Concurrency** — `test_concurrency.py` fires simultaneous promotions and proves the partial unique
