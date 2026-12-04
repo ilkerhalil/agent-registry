@@ -1,7 +1,7 @@
-"""Geriye uyumluluk: bu modül artık `agent_registry_sdk.signing` içinde.
+"""Geriye uyumluluk: bu modül artık `docket.signing` içinde.
 
 Sunucu paketi istemci kodunu tekrar etmez; burada kalan tek şey import yolunu
-korumak. Yeni kod doğrudan `agent_registry_sdk` kullanmalı.
+korumak. Yeni kod doğrudan `docket` kullanmalı.
 """
 
-from agent_registry_sdk.signing import *  # noqa: F401,F403
+from docket.signing import *  # noqa: F401,F403

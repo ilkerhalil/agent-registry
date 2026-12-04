@@ -15,7 +15,7 @@ services:
     command:
       - sh
       - -c
-      - agent-registry init-db && agent-registry serve --host 0.0.0.0 --port 8100
+      - docket init-db && docket serve --host 0.0.0.0 --port 8100
 
   db:
     image: postgres:16-alpine

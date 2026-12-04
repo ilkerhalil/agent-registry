@@ -3,7 +3,7 @@
 import hashlib
 from datetime import UTC, datetime, timedelta
 
-from agent_registry_sdk.payload import build_signed_payload
+from docket.payload import build_signed_payload
 
 from .. import store
 from ..config import get_settings

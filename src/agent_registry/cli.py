@@ -239,7 +239,7 @@ def cmd_agents(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="agent-registry", description="Agent Registry CLI")
+    p = argparse.ArgumentParser(prog="docket", description="docket — the registry for agents")
     sub = p.add_subparsers(dest="command", required=True)
 
     s = sub.add_parser("serve", help="start the API server")

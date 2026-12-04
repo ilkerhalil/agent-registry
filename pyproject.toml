@@ -1,5 +1,5 @@
 [project]
-name = "agent-registry"
+name = "docket-server"
 version = "0.2.0"
 description = "Agent registry: immutable manifests, signed resolve, append-only audit"
 readme = "README.md"
@@ -13,7 +13,7 @@ classifiers = [
     "Framework :: FastAPI",
 ]
 dependencies = [
-    "agent-registry-sdk",
+    "docket-sdk",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "psycopg[binary,pool]>=3.2",
@@ -40,10 +40,11 @@ otel = [
 ]
 
 [project.scripts]
+docket = "agent_registry.cli:main"
 agent-registry = "agent_registry.cli:main"
 
 [tool.uv.sources]
-agent-registry-sdk = { path = "../agent-registry-sdk", editable = true }
+docket-sdk = { path = "../agent-registry-sdk", editable = true }
 
 [build-system]
 requires = ["hatchling"]

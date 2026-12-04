@@ -25,4 +25,4 @@ RUN uv sync --frozen --no-dev
 
 EXPOSE 8100
 
-CMD ["agent-registry", "serve", "--host", "0.0.0.0", "--port", "8100"]
+CMD ["docket", "serve", "--host", "0.0.0.0", "--port", "8100"]

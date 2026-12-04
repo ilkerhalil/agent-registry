@@ -20,7 +20,7 @@ spec:
         - name: registry
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["agent-registry", "serve", "--host", "0.0.0.0", "--port", "{{ .Values.registry.port }}"]
+          args: ["docket", "serve", "--host", "0.0.0.0", "--port", "{{ .Values.registry.port }}"]
           ports:
             - containerPort: {{ .Values.registry.port }}
           env:

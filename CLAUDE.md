@@ -90,12 +90,12 @@ Katman kuralı: **api → service → store**. API'de iş kuralı, store'da kara
 ```bash
 docker compose up -d db                      # Postgres 16, port 5433 (5432 başka projede)
 uv sync --extra dev
-uv run agent-registry init-db                # şemayı uygular (idempotent)
+uv run docket init-db                # şemayı uygular (idempotent)
 cp .env.example .env                         # REGISTRY_API_KEYS dahil
-uv run agent-registry serve --port 8100      # http://127.0.0.1:8100/docs
+uv run docket serve --port 8100      # http://127.0.0.1:8100/docs
 uv run pytest                                # 308 test
 uv run ruff format . && uv run ruff check .
-uv run agent-registry gate \
+uv run docket gate \
   --manifest examples/claim-triage.manifest.yaml \
   --eval-result examples/claim-triage.eval.json
 ```
@@ -121,7 +121,7 @@ borç: api/store paketleri · mypy/tsc · Docker build, gerçek webhook alıcıs
 ## Sıradaki işler
 
 - **Gerçek IdP ile OIDC e2e** — JWKS önbellek/anahtar rotasyonu ve claim eşlemesi saha testi.
-- **Anahtar yönetimi CLI** — `agent-registry keys` ile kid üret/rotate; eski anahtarı emekliye ayır.
+- **Anahtar yönetimi CLI** — `docket keys` ile kid üret/rotate; eski anahtarı emekliye ayır.
 - **Sidecar resolver** — admission tamam; uygulama kodu değişmeden localhost resolve/grant.
 - **Webhook alıcı örneği** — imza doğrulayan küçük bir alıcı + kuyruk gözlemi.
 - **Çok bölgeli HA** — registry replica/failover; `REGION_FALLBACK` tek başına yeterli değil.

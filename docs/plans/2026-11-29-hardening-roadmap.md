@@ -71,7 +71,7 @@ yönetişim genişletmeleri ve kalite kapıları.
 - Test: header döner; log satırı JSON.
 
 ### B6 — Audit arşivi
-- `agent-registry archive-audit --before <ISO> --out <file>`: JSONL dışa aktarır, silmez.
+- `docket archive-audit --before <ISO> --out <file>`: JSONL dışa aktarır, silmez.
 - Test: satırlar dosyada; DB'de kayıt kalır.
 
 ### B7 — Prometheus alarmları + Grafana panosu
@@ -123,7 +123,7 @@ yönetişim genişletmeleri ve kalite kapıları.
 - Test: satır sayısı ve içerik.
 
 ### D5 — Rapor CLI
-- `agent-registry report --tenant`: stale, orphan, coverage, blocked özeti (JSON).
+- `docket report --tenant`: stale, orphan, coverage, blocked özeti (JSON).
 - Test: anahtarlar ve sayılar.
 
 ---

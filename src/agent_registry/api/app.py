@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from agent_registry_sdk.signing import SignerError
+from docket.signing import SignerError
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from psycopg.errors import IntegrityError

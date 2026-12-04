@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol
 
-from agent_registry_sdk.canonical import artifact_key, canonical_bytes
+from docket.canonical import artifact_key, canonical_bytes
 
 __all__ = [
     "ArtifactError",

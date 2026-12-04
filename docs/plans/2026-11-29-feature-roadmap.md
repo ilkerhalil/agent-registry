@@ -88,7 +88,7 @@ Yeni bağımlılık yalnız OIDC için `pyjwt` (opsiyonel `[crypto]`).
 
 - `POST /v1/agents/{tenant}/{name}:retire` (publisher): `agent.retired_at`, tüm deployment'lar
   kapanır, audit `agent.retire`. Emekli ajana yeni sürüm/terfi/resolve yok (mevcut kontroller).
-- `agent-registry gc-artifacts --dry-run`: hiçbir `agent_version.eval_artifact` tarafından
+- `docket gc-artifacts --dry-run`: hiçbir `agent_version.eval_artifact` tarafından
   referans edilmeyen artefaktları siler; audit'e dokunmaz.
 - **Testler:** retire sonrası create/promote/resolve reddi; GC yalnız sahipsiz dosyayı siler.
 
@@ -179,7 +179,7 @@ Yeni bağımlılık yalnız OIDC için `pyjwt` (opsiyonel `[crypto]`).
 **Files:** `sql/009_webhook.sql`, `webhooks.py`, `store.py`, `cli.py`, `tests/test_webhooks.py`.
 
 - `webhook(url, secret, events, tenant)` + `webhook_delivery` outbox; audit olayları outbox'a yazılır.
-- `agent-registry deliver-webhooks --once`: imzalı (HMAC) POST, başarısızlıkta retry/backoff.
+- `docket deliver-webhooks --once`: imzalı (HMAC) POST, başarısızlıkta retry/backoff.
 - **Testler:** olay outbox'a düşer; imza doğrulanır; başarısız teslim retry'a girer.
 
 ### Task 3.3: Salt-okunur envanter UI

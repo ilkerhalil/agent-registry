@@ -120,13 +120,13 @@ turning the examples into wrong documentation.
 
 ```bash
 docker compose up -d db
-uv run agent-registry init-db
+uv run docket init-db
 
 REGISTRY_API_KEYS='{"pub-1":{"actor":"ci","roles":["publisher"],"tenants":["acme"]},
                     "rt-1":{"actor":"runtime","roles":["runtime"],"tenants":["acme"]},
                     "sec-1":{"actor":"sec","roles":["security"],"tenants":["*"]}}' \
 REGISTRY_SIGNING_KEY='change-me-in-production' \
-uv run agent-registry serve --port 8100
+uv run docket serve --port 8100
 ```
 
 Interactive API docs: <http://127.0.0.1:8100/docs>
@@ -222,7 +222,7 @@ passed" is not trusted.
 Run it locally, exactly as CI does:
 
 ```bash
-uv run agent-registry gate --manifest examples/claim-triage.manifest.yaml \
+uv run docket gate --manifest examples/claim-triage.manifest.yaml \
                            --eval-result examples/claim-triage.eval.json
 ```
 
@@ -280,8 +280,8 @@ digit afterwards breaks it — including at promotion time, when the gate re-ver
 Turn enforcement on for production deployments:
 
 ```bash
-EVAL_REQUIRE_ATTESTATION=true uv run agent-registry serve
-uv run agent-registry gate --manifest ... --eval-result ... --require-attestation
+EVAL_REQUIRE_ATTESTATION=true uv run docket serve
+uv run docket gate --manifest ... --eval-result ... --require-attestation
 ```
 
 What this does **not** do: the registry still does not run evaluations. It guarantees that the
@@ -295,12 +295,12 @@ Both backends implement the same narrow interface (`sign` / `verify`), so caller
 
 ```bash
 # default: shared secret, fine for a single trust domain
-REGISTRY_SIGNING_KEY='...' uv run agent-registry serve
+REGISTRY_SIGNING_KEY='...' uv run docket serve
 
 # Sigstore: the signer holds the private key, the runtime holds only the public key
 cosign generate-key-pair --output-key-prefix ./cosign
 SIGNING_BACKEND=cosign COSIGN_KEY_PATH=./cosign.key \
-COSIGN_PUB_KEY_PATH=./cosign.pub COSIGN_PASSWORD=... uv run agent-registry serve
+COSIGN_PUB_KEY_PATH=./cosign.pub COSIGN_PASSWORD=... uv run docket serve
 ```
 
 With Cosign there is no shared secret to leak, and signatures travel with a Sigstore bundle.
@@ -310,9 +310,9 @@ With Cosign there is no shared secret to leak, and signatures travel with a Sigs
 Grants can be signed with a dedicated Ed25519 key, separate from the manifest key:
 
 ```bash
-agent-registry keys generate --kid k1 --dir ./keys
+docket keys generate --kid k1 --dir ./keys
 GRANT_SIGNING_KEY_PATH=./keys/k1.key GRANT_SIGNING_KEY_ID=k1 \
-  uv run agent-registry serve
+  uv run docket serve
 ```
 
 Tools verify with the public key only — either `GRANT_PUBLIC_KEY_PATH=./keys/k1.pub` or

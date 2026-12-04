@@ -1,6 +1,6 @@
 """İş kuralları — public yüzey. Modüller: registry, lifecycle, resolve, catalogs."""
 
-from agent_registry_sdk.payload import build_signed_payload
+from docket.payload import build_signed_payload
 
 from .catalogs import load_catalog_data
 from .common import RegistryError
