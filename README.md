@@ -46,7 +46,8 @@ Four packages, one contract:
 
 **Nothing is on PyPI yet.** The names `docket-*` are unclaimed and the wheels build and install
 (`uv build --no-sources`), but publication waits on the PyPI trusted-publisher definitions. Until
-then, install from the repo, not from the index.
+then, install from the repo, not from the index. The exact steps, the tag order and the failure modes
+are in [docs/publishing.md](docs/publishing.md).
 
 The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
 `agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`
