@@ -1,4 +1,4 @@
-"""CLI testleri — `agent-registry gate` dahil tüm komutlar."""
+"""CLI testleri — `docket gate` dahil tüm komutlar."""
 
 from __future__ import annotations
 

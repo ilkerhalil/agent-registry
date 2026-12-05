@@ -33,6 +33,25 @@ There is no escape hatch at any of the three joints:
 | **Runtime** | Runs only what the registry resolved | Verifies the signature, re-hashes the manifest locally, refuses expired manifests, stops when the cache TTL runs out |
 | **Audit** | Who promoted what, when | Postgres trigger rejects `UPDATE` and `DELETE` on `audit_event` |
 
+## The suite
+
+Four packages, one contract:
+
+| Package | What it is |
+|---|---|
+| `docket-server` | This repo: control plane, API, audit ledger, gate CLI |
+| `docket-sdk` | Client contract — manifest, signed resolve, grants, evidence (no server deps) |
+| `docket-runner` | Runs an agent under a grant; MCP lock, journal, telemetry |
+| `docket-evalkit` | Produces the eval evidence the gate accepts |
+
+**Nothing is on PyPI yet.** The names `docket-*` are unclaimed and the wheels build and install
+(`uv build --no-sources`), but publication waits on the PyPI trusted-publisher definitions. Until
+then, install from the repo, not from the index.
+
+The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
+`agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`
+(`agent-registry` stays as an alias).
+
 ## Quickstart
 
 ```bash
@@ -228,7 +247,7 @@ uv run docket gate --manifest examples/claim-triage.manifest.yaml \
 
 ```
 [PASS] manifest_schema  claim-triage@2.3.1
-[PASS] eval_evidence    300 cases · sha256:7b1e4c9a2f8d35… · evalkit-1.3.0 · unsigned, not required
+[PASS] eval_evidence    300 cases · sha256:7b1e4c9a2f8d35… · docket-evalkit-0.1.0 · unsigned, not required
 [PASS] eval             0.947 ≥ 0.920
 [PASS] data_scopes      all scopes allowed
 [PASS] team             on-call: hasar-nobet
@@ -249,7 +268,7 @@ A bare `success_rate` can be typed by anyone, so the gate demands the surroundin
   "success_rate": 0.947,
   "total_cases": 300,
   "dataset_hash": "sha256:7b1e4c9a2f8d35e60c1b7a94d2f8e31c…",
-  "harness_version": "evalkit-1.3.0",
+  "harness_version": "docket-evalkit-0.1.0",
   "started_at": "2026-11-14T09:12:03Z",
   "finished_at": "2026-11-14T09:41:27Z",
   "suites": {
@@ -364,7 +383,7 @@ eval artifacts, cosign for signatures, Prometheus for metrics.
 ## Tests
 
 ```bash
-uv run pytest                                   # 370 tests; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 365 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -375,7 +394,7 @@ truncates all tables — pointing the suite at the demo database would erase it.
 to run against a name that does not end in `_test`, and `REGISTRY_TEST_DATABASE_URL` overrides the
 target (same rule applies). The demo/e2e database is never touched.
 
-370 tests, 91% line coverage, CI green on every push. Deliberately not split by marker:
+365 tests pass, 6 skip, 93% line coverage, CI green on every push. Deliberately not split by marker:
 
 - **Pure unit** — `manifest`, `signing`, `signers`, `states`, `gate`, `artifacts` with a fake S3 client.
 - **Integration** — everything else against a real Postgres, schema applied per session, tables

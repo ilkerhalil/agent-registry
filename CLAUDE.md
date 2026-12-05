@@ -93,7 +93,7 @@ uv sync --extra dev
 uv run docket init-db                # şemayı uygular (idempotent)
 cp .env.example .env                         # REGISTRY_API_KEYS dahil
 uv run docket serve --port 8100      # http://127.0.0.1:8100/docs
-uv run pytest                                # 308 test
+uv run pytest                                # 365 test
 uv run ruff format . && uv run ruff check .
 uv run docket gate \
   --manifest examples/claim-triage.manifest.yaml \
@@ -108,7 +108,7 @@ M0–M8 tamam. Yol haritaları: `docs/plans/2026-11-29-feature-roadmap.md` (v0.3
 `docs/plans/2026-11-29-hardening-roadmap.md` (v0.4).
 
 ```
-308 test geçiyor · %91 kapsam · ruff + mypy temiz · CI yeşil (kapsam eşiği %90)
+365 test geçiyor (+6 skip) · %93 kapsam · ruff + mypy temiz · CI yeşil (kapsam eşiği %90)
 güvenlik: runtime manifest kimlik bağlama · audit TRUNCATE/immutability · webhook Fernet
 üretim: migration defteri · /readyz · Docker+compose · gövde/hız sınırı · request-id/OTel
 runtime: Ed25519 grant + JWKS + keys CLI · admission webhook + Helm · canary/fallback · TS SDK
