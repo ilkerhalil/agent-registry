@@ -356,6 +356,20 @@ def cmd_decisions_prune(args) -> int:
 
 
 def cmd_freeze(args) -> int:
+    if not args.agent:
+        if not args.tenant:
+            print("error: give <tenant>/<name> or --tenant", file=sys.stderr)
+            return 2
+        try:
+            result = service.freeze_tenant(tenant=args.tenant, reason=args.reason, actor="cli")
+        except RegistryError as exc:
+            print(f"refused: {exc.code}: {exc.message}", file=sys.stderr)
+            return 1
+        print(
+            f"frozen tenant {args.tenant} · cursor {result['cursor']} · "
+            "every agent in it now resolves to 423"
+        )
+        return 0
     tenant, _, name = args.agent.partition("/")
     if not name:
         print("error: use <tenant>/<name>", file=sys.stderr)
@@ -370,6 +384,17 @@ def cmd_freeze(args) -> int:
 
 
 def cmd_unfreeze(args) -> int:
+    if not args.agent:
+        if not args.tenant:
+            print("error: give <tenant>/<name> or --tenant", file=sys.stderr)
+            return 2
+        try:
+            result = service.unfreeze_tenant(tenant=args.tenant, actor="cli")
+        except RegistryError as exc:
+            print(f"refused: {exc.code}: {exc.message}", file=sys.stderr)
+            return 1
+        print(f"unfrozen tenant {args.tenant} · cursor {result['cursor']}")
+        return 0
     tenant, _, name = args.agent.partition("/")
     if not name:
         print("error: use <tenant>/<name>", file=sys.stderr)
@@ -523,13 +548,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prune.set_defaults(func=cmd_decisions_prune)
 
-    s = sub.add_parser("freeze", help="stop an agent now (resolve returns 423)")
-    s.add_argument("agent", help="<tenant>/<name>")
+    s = sub.add_parser("freeze", help="stop an agent (or a whole tenant) now")
+    s.add_argument("agent", nargs="?", help="<tenant>/<name>; omit with --tenant for the tenant")
+    s.add_argument("--tenant", help="freeze every agent in this tenant")
     s.add_argument("--reason", required=True)
     s.set_defaults(func=cmd_freeze)
 
     s = sub.add_parser("unfreeze", help="lift a freeze")
-    s.add_argument("agent", help="<tenant>/<name>")
+    s.add_argument("agent", nargs="?", help="<tenant>/<name>; omit with --tenant")
+    s.add_argument("--tenant", help="lift a tenant-wide freeze")
     s.set_defaults(func=cmd_unfreeze)
 
     s = sub.add_parser("frozen", help="list frozen agents")

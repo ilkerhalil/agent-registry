@@ -115,3 +115,59 @@ def test_frozen_list_shows_state_and_clears_after_unfreeze(client):
 
     client.post(f"{BASE}:unfreeze", headers=SECURITY)
     assert client.get("/v1/frozen").json()["count"] == 0
+
+
+def test_a_tenant_freeze_stops_every_agent_in_it(client):
+    _promoted(client)
+    assert client.get(f"{BASE}/resolve").status_code == 200
+
+    frozen = client.post(
+        "/v1/tenants/denizbank:freeze",
+        json={"reason": "credential leak, stop everything"},
+        headers=SECURITY,
+    )
+    assert frozen.status_code == 200, frozen.text
+    assert frozen.json()["scope"] == "tenant"
+
+    refused = client.get(f"{BASE}/resolve")
+    assert refused.status_code == 423
+    body = refused.json()
+    assert body["error"] == "tenant_frozen"
+    assert body["detail"]["scope"] == "tenant"
+    assert body["detail"]["reason"] == "credential leak, stop everything"
+
+
+def test_unfreezing_the_tenant_does_not_touch_an_agent_freeze(client):
+    """Kapsam ayrımı: kiracı açılırken tek ajan dondurulmuş kalabilir."""
+    _promoted(client)
+    client.post(f"{BASE}:freeze", json={"reason": "agent-level"}, headers=SECURITY)
+    client.post("/v1/tenants/denizbank:freeze", json={"reason": "tenant-level"}, headers=SECURITY)
+
+    assert client.post("/v1/tenants/denizbank:unfreeze", headers=SECURITY).status_code == 200
+    still_frozen = client.get(f"{BASE}/resolve")
+
+    assert still_frozen.status_code == 423
+    assert still_frozen.json()["error"] == "agent_frozen"
+
+
+def test_tenant_freeze_appears_in_the_frozen_list_with_its_scope(client):
+    _promoted(client)
+    client.post("/v1/tenants/denizbank:freeze", json={"reason": "listing"}, headers=SECURITY)
+
+    rows = client.get("/v1/frozen?tenant=denizbank", headers=SECURITY).json()["frozen"]
+
+    assert [(row["name"], row["scope"]) for row in rows] == [("*", "tenant")]
+
+
+def test_double_tenant_freeze_is_refused(client):
+    _promoted(client)
+    assert (
+        client.post(
+            "/v1/tenants/denizbank:freeze", json={"reason": "first"}, headers=SECURITY
+        ).status_code
+        == 200
+    )
+    again = client.post("/v1/tenants/denizbank:freeze", json={"reason": "second"}, headers=SECURITY)
+
+    assert again.status_code == 409
+    assert again.json()["error"] == "already_frozen"

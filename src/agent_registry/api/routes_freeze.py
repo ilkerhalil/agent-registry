@@ -25,6 +25,21 @@ def unfreeze(tenant: str, name: str, principal: PrincipalDep):
     return service.unfreeze(tenant=tenant, name=name, actor=principal.actor)
 
 
+@router.post("/v1/tenants/{tenant}:freeze")
+def freeze_tenant(tenant: str, body: FreezeIn, principal: PrincipalDep):
+    """Kiracı geneli acil durdurma: tek olay, bütün ajanlar 423 alır."""
+    require_role(principal, "security")
+    require_tenant(principal, tenant)
+    return service.freeze_tenant(tenant=tenant, reason=body.reason, actor=principal.actor)
+
+
+@router.post("/v1/tenants/{tenant}:unfreeze")
+def unfreeze_tenant(tenant: str, principal: PrincipalDep):
+    require_role(principal, "security")
+    require_tenant(principal, tenant)
+    return service.unfreeze_tenant(tenant=tenant, actor=principal.actor)
+
+
 @router.get("/v1/revocations")
 def revocations(
     principal: PrincipalDep,

@@ -390,7 +390,9 @@ prompt injection in the wild
 ```
 
 - **New runs** stop immediately: `resolve` returns `423` (the credential is fine, the resource is
-  locked), with the reason, who froze it and when.
+  locked), with the reason, who froze it and when. `docket freeze --tenant acme --reason "..."` is the
+  same switch at tenant scope: one event, every agent in it answers `423 tenant_frozen`, and
+  `:unfreeze` at tenant scope never lifts an individual agent's freeze.
 - **Running agents** poll `GET /v1/revocations?since=<cursor>` through the SDK and check the cached
   answer before **every** model call and every tool call. The bound is the cache TTL — 2 s by default —
   not the grant lifetime. Measured: `agent-runner/examples/e2e_freeze.py` froze a live run three times

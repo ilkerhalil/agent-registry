@@ -88,7 +88,21 @@ def resolve(
     if agent["retired_at"]:
         raise RegistryError(f"{tenant}/{name} is retired", status=404, code="agent_retired")
 
-    # Acil durdurma: dondurulmuş ajan çözümlenmez. 423 — kimlik doğru, kaynak kilitli.
+    # Acil durdurma: önce bütün kiracı, sonra tek ajan. 423 — kimlik doğru, kaynak kilitli.
+    tenant_state = store.freeze_state(tenant=tenant, name="*")
+    if tenant_state and tenant_state["frozen"]:
+        raise RegistryError(
+            f"tenant {tenant} is frozen",
+            status=423,
+            code="tenant_frozen",
+            detail={
+                "scope": "tenant",
+                "reason": tenant_state["reason"],
+                "frozen_at": tenant_state["ts"],
+                "frozen_by": tenant_state["actor"],
+            },
+        )
+
     state = store.freeze_state(tenant=tenant, name=name)
     if state and state["frozen"]:
         raise RegistryError(
