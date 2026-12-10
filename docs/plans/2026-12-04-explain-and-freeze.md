@@ -242,6 +242,11 @@ the abort → print `time to stop: X ms` and `steps completed before abort`.
 **Verify:** the script exits 0 and prints a number below `revocation_cache_seconds * 1000 + 500`.
 That number is the claim; it goes into the README and the site only after the script prints it.
 
+**Done.** Three consecutive runs: `1592 ms`, `1589 ms`, `1593 ms` (200 ms per step, TTL 2 s), each
+with `resolve` returning 423, the abort attested as `outcome=aborted / error_code=agent_frozen`, and
+`:unfreeze` restoring `resolve 200`. The script unfreezes on start-up so a half-finished run cannot
+poison the next one.
+
 ## Task B8 — docs
 
 - `README.md`: a "Stopping an agent" section (freeze → 423 → time to stop), and the `explain` section
