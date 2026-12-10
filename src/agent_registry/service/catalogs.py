@@ -37,9 +37,10 @@ def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
 
     policies = store.list_policies(tenant)
     agent = store.get_agent(tenant, manifest.agent)
+    success_rate = (version.get("eval_result") or {}).get("success_rate")
     policy_problems: list[str] = []
     for policy in policies:
-        policy_problems.extend(evaluate(policy["rules"], manifest, agent))
+        policy_problems.extend(evaluate(policy["rules"], manifest, agent, success_rate))
     require_attestation = settings.eval_require_attestation or any(
         bool(policy["rules"].get("require_attestation")) for policy in policies
     )
@@ -58,6 +59,11 @@ def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
         policy_hash=combined_hash(policies),
         policy_evaluated=bool(policies),
     )
+
+
+def current_policy_hash(tenant: str) -> str | None:
+    """Terfi kararına yazılacak politika kümesinin kimliği."""
+    return combined_hash(store.list_policies(tenant))
 
 
 def _gate_payload(checks: list) -> dict:

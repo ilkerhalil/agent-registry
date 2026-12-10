@@ -124,3 +124,85 @@ def test_publisher_cannot_write_policy(client):
     r = client.put("/v1/policies/guardrails", json={"rules": {"deny_tools": ["x"]}})
 
     assert r.status_code == 403
+
+
+# -- yeni kurallar -----------------------------------------------------------
+
+
+def test_policy_caps_latency(client, security_client):
+    _policy(security_client, {"max_latency_p95_ms": 500})
+
+    r = _stage(client)
+
+    assert r.status_code == 409
+    assert "p95 latency" in r.json()["message"]
+
+
+def test_policy_enforces_an_allow_list(client, security_client):
+    _policy(security_client, {"allow_tools": ["kb.search"]})
+
+    r = _stage(client)
+
+    assert r.status_code == 409
+    assert "outside the allow-list" in r.json()["message"]
+
+
+def test_policy_caps_data_scopes(client, security_client):
+    _policy(security_client, {"max_data_scopes": 1})
+
+    r = _stage(client)
+
+    assert r.status_code == 409
+    assert "data scopes exceed" in r.json()["message"]
+
+
+def test_policy_requires_a_minimum_success_rate(client, security_client):
+    _policy(security_client, {"min_success_rate": 0.99})
+
+    r = _stage(client)
+
+    assert r.status_code == 409
+    assert "below policy minimum" in r.json()["message"]
+
+
+def test_a_min_success_rate_without_eval_evidence_fails_closed(client, security_client):
+    """Kanıt yoksa kural geçmiş sayılmaz: 'ölçülmedi' ile 'kötü' aynı kapıdan döner."""
+    from agent_registry.manifest import AgentManifest
+    from agent_registry.policy import evaluate
+
+    problems = evaluate(
+        {"min_success_rate": 0.9}, AgentManifest.model_validate(MANIFEST), None, None
+    )
+    assert problems == ["policy requires success_rate >= 0.9 but no eval result exists"]
+
+
+def test_unknown_rule_names_are_refused_at_write_time(security_client):
+    r = _policy(security_client, {"max_budget_usd_per_taskk": 1.0})
+
+    assert r.status_code == 422
+    assert r.json()["error"] == "invalid_policy"
+    assert "unknown rule" in r.json()["detail"]["problems"][0]
+
+
+def test_invalid_rule_values_are_refused(security_client):
+    r = _policy(security_client, {"min_success_rate": 1.5})
+
+    assert r.status_code == 422
+    assert "min_success_rate must be <= 1" in r.json()["detail"]["problems"][0]
+
+
+def test_promotion_records_the_policy_hash(client, security_client):
+    _policy(security_client, {"deny_tools": ["nope"]})
+
+    body = _stage(client).json()
+
+    assert body["policy_hash"].startswith("sha256:")
+    with pool().connection() as conn:
+        row = conn.execute("SELECT policy_hash FROM promotion ORDER BY id DESC LIMIT 1").fetchone()
+    assert row["policy_hash"] == body["policy_hash"]
+
+
+def test_promotion_without_policies_records_no_hash(client):
+    body = _stage(client).json()
+
+    assert body["policy_hash"] is None

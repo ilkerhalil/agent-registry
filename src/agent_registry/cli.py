@@ -16,6 +16,8 @@ from .artifacts import FileSystemStore
 from .config import get_settings
 from .db import close_pool, init_schema
 from .gate import gate_passed, load_catalogs, run_gate
+from .manifest import AgentManifest
+from .policy import combined_hash, evaluate, policy_hash, validate_rules
 from .service import RegistryError
 from .signers import SignerError, get_signer
 from .webhooks import deliver_once
@@ -62,6 +64,74 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def _policy_sets(path: str) -> list[dict]:
+    """Politika dosyasını okur: export şekli, tek politika ya da çıplak kural nesnesi."""
+    raw = _load_json_or_yaml(path)
+    entries: list[dict]
+    if isinstance(raw, dict) and "policies" in raw:
+        entries = list(raw["policies"] or [])
+    elif isinstance(raw, dict) and "rules" in raw:
+        entries = [raw]
+    elif isinstance(raw, dict):
+        entries = [{"name": "inline", "rules": raw}]
+    else:
+        print(f"error: {path}: expected an object with rules", file=sys.stderr)
+        raise SystemExit(2)
+    out: list[dict] = []
+    for index, entry in enumerate(entries):
+        rules: dict = entry.get("rules") if isinstance(entry, dict) else None  # type: ignore[assignment]
+        problems = validate_rules(rules)
+        if problems:
+            name = entry.get("name", f"#{index}") if isinstance(entry, dict) else f"#{index}"
+            print(f"error: {path}: policy {name}: {'; '.join(problems)}", file=sys.stderr)
+            raise SystemExit(2)
+        out.append(
+            {
+                "tenant": entry.get("tenant") or "*",
+                "name": entry.get("name") or f"policy-{index}",
+                "version": int(entry.get("version") or 0),
+                "hash": policy_hash(rules),
+                "rules": rules,
+            }
+        )
+    return out
+
+
+def _policy_problems(policies: list[dict], manifest: dict, eval_result: dict | None) -> list[str]:
+    """Sunucudaki değerlendirmenin aynısı — CI ile terfi kararı ayrışmasın."""
+    try:
+        parsed = AgentManifest.model_validate(manifest)
+    except Exception:  # noqa: BLE001 — şema zaten manifest_schema kontrolünde raporlanır
+        return []
+    success_rate = (eval_result or {}).get("success_rate")
+    agent = {
+        "criticality": manifest.get("criticality"),
+        "owner_team": manifest.get("owner"),
+    }
+    problems: list[str] = []
+    for policy in policies:
+        problems.extend(evaluate(policy["rules"], parsed, agent, success_rate))
+    return problems
+
+
+def cmd_policy_export(args) -> int:
+    """Aktif politikaları dosyaya yazar: CI aynı kuralları görsün diye."""
+    policies = store.list_policies(args.tenant)
+    payload = {
+        "policies": [
+            {key: row[key] for key in ("tenant", "name", "version", "hash", "rules")}
+            for row in policies
+        ]
+    }
+    text = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+        print(f"exported {len(policies)} policy(ies) to {args.out}")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_gate(args) -> int:
     manifest = _load_json_or_yaml(args.manifest)
     eval_result = _load_json_or_yaml(args.eval_result) if args.eval_result else None
@@ -93,6 +163,11 @@ def cmd_gate(args) -> int:
     except SignerError:
         signer = None
 
+    policies = _policy_sets(args.policy) if args.policy else []
+    policy_problems = _policy_problems(policies, manifest or {}, eval_result) if policies else []
+    if policies:
+        print(f"policy: {len(policies)} set(s) from {args.policy}", file=sys.stderr)
+
     checks = run_gate(
         manifest,
         eval_result,
@@ -101,6 +176,9 @@ def cmd_gate(args) -> int:
         signer=signer,
         require_attestation=require_attestation,
         conflict_error=conflict_error,
+        policy_problems=policy_problems,
+        policy_hash=combined_hash(policies),
+        policy_evaluated=bool(policies),
     )
     ok = gate_passed(checks)
 
@@ -341,6 +419,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--manifest", required=True)
     s.add_argument("--eval-result")
     s.add_argument("--catalog-dir", default="./catalogs")
+    s.add_argument(
+        "--policy",
+        help="policy file (docket policy export output, a single policy or a bare rules object)",
+    )
     s.add_argument("--json", action="store_true")
     s.add_argument(
         "--no-db",
@@ -392,6 +474,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("gc-artifacts", help="delete eval artifacts no version references")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(func=cmd_gc_artifacts)
+
+    s = sub.add_parser("policy", help="export the active policy set for CI")
+    policy_sub = s.add_subparsers(dest="policy_command", required=True)
+    export = policy_sub.add_parser("export", help="write the active policies as a file")
+    export.add_argument("--tenant")
+    export.add_argument("--out", "-o")
+    export.set_defaults(func=cmd_policy_export)
 
     s = sub.add_parser("explain", help="show why a request was refused")
     s.add_argument("decision_id", nargs="?", help="decision id (dec_...)")

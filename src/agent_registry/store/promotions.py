@@ -16,14 +16,15 @@ def insert_promotion(
     region: str = "default",
     requested_by: str | None = None,
     expires_at=None,
+    policy_hash: str | None = None,
 ) -> dict:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO promotion
                  (from_version, to_version, gate_results_json, approver, decision,
-                  env, region, requested_by, expires_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-               RETURNING id, decision, decided_at""",
+                  env, region, requested_by, expires_at, policy_hash)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+               RETURNING id, decision, decided_at, policy_hash""",
             (
                 from_version,
                 to_version,
@@ -34,6 +35,7 @@ def insert_promotion(
                 region,
                 requested_by,
                 expires_at,
+                policy_hash,
             ),
         )
         return cur.fetchone()

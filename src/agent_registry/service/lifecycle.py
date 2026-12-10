@@ -9,7 +9,7 @@ from ..gate import gate_passed
 from ..manifest import AgentManifest
 from ..policy import required_approvals
 from ..states import TransitionError, check_transition
-from .catalogs import _evaluate_gate, _gate_payload
+from .catalogs import _evaluate_gate, _gate_payload, current_policy_hash
 from .common import RegistryError, _require_version, next_patch
 from .registry import create_version, validate_version
 
@@ -51,6 +51,8 @@ def promote_version(
         manifest = AgentManifest.model_validate(version["manifest_json"])
         required = required_approvals(store.list_policies(tenant), agent, required)
         checks = _evaluate_gate(tenant, manifest, version)
+        # Hangi politika kümesi bu kararı verdi: politika sonradan değişse de kayıt okunur kalır.
+        policy_hash = current_policy_hash(tenant)
         previous_env = store.get_active_deployment(version["agent_id"], env, region)
         previous_active = store.get_active_version(version["agent_id"]) if env == "prod" else None
         from_version = previous_env["id"] if previous_env else None
@@ -73,6 +75,7 @@ def promote_version(
                 env=env,
                 region=region,
                 requested_by=actor,
+                policy_hash=policy_hash,
             )
             store.insert_audit(
                 actor=actor,
@@ -96,6 +99,7 @@ def promote_version(
                 env=env,
                 region=region,
                 requested_by=actor,
+                policy_hash=policy_hash,
                 expires_at=datetime.now(UTC)
                 + timedelta(hours=settings.promotion_approval_ttl_hours),
             )
@@ -133,6 +137,7 @@ def promote_version(
                 env=env,
                 region=region,
                 requested_by=actor,
+                policy_hash=policy_hash,
             )
             store.insert_audit(
                 actor=actor,
@@ -176,6 +181,7 @@ def promote_version(
                 env=env,
                 region=region,
                 requested_by=actor,
+                policy_hash=policy_hash,
             )
             store.insert_audit(
                 actor=actor,
@@ -202,6 +208,7 @@ def promote_version(
             "state": "pending",
             "env": env,
             "promotion_id": pending["promotion_id"],
+            "policy_hash": policy_hash,
             "required": pending["required"],
             "approvals": 1,
         }
@@ -217,6 +224,7 @@ def promote_version(
         "region": region,
         "canary_weight": canary_weight,
         "promotion_id": record["id"],
+        "policy_hash": record.get("policy_hash"),
         "replaced": previous_env["semver"] if previous_env else None,
         "deployment_id": deployment["id"],
     }

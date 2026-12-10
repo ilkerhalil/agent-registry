@@ -4,7 +4,7 @@ from typing import Any
 
 from .. import store
 from ..db import transaction
-from ..policy import policy_hash
+from ..policy import policy_hash, validate_rules
 from .common import RegistryError
 
 
@@ -16,9 +16,13 @@ def upsert_policy(
     actor: str,
     source_ip: str | None = None,
 ) -> dict:
-    if not isinstance(rules, dict) or not rules:
+    problems = validate_rules(rules)
+    if problems:
         raise RegistryError(
-            "policy rules must be a non-empty object", status=422, code="invalid_policy"
+            "policy rules are invalid",
+            status=422,
+            code="invalid_policy",
+            detail={"problems": problems},
         )
     digest = policy_hash(rules)
     with transaction():

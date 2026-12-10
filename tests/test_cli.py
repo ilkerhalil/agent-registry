@@ -237,3 +237,66 @@ def test_explain_last_without_rows_says_so(capsys):
 def test_decisions_prune_refuses_zero_without_confirmation(capsys):
     assert cli.main(["decisions", "prune", "--keep-days", "0"]) == 2
     assert "refusing" in capsys.readouterr().err
+
+
+def test_gate_runs_the_same_policies_as_promotion(tmp_path, capsys):
+    """CI ile terfi ayrışmasın: aynı kural dosyası, aynı karar."""
+    manifest, eval_result = _files(tmp_path, eval_result=EVAL)
+    permissive = tmp_path / "permissive.yaml"
+    permissive.write_text("max_budget_usd_per_task: 1.0\n", encoding="utf-8")
+    strict = tmp_path / "strict.yaml"
+    strict.write_text("min_success_rate: 0.99\n", encoding="utf-8")
+
+    assert (
+        cli.main(
+            [
+                "gate",
+                "--manifest",
+                str(manifest),
+                "--eval-result",
+                str(eval_result),
+                "--policy",
+                str(permissive),
+            ]
+        )
+        == 0
+    )
+    assert "policy" in capsys.readouterr().out
+
+    code = cli.main(
+        [
+            "gate",
+            "--manifest",
+            str(manifest),
+            "--eval-result",
+            str(eval_result),
+            "--policy",
+            str(strict),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "[FAIL] policy" in out
+    assert "below policy minimum" in out
+
+
+def test_gate_refuses_a_policy_with_a_typo(tmp_path, capsys):
+    manifest, eval_result = _files(tmp_path, eval_result=EVAL)
+    typo = tmp_path / "typo.yaml"
+    typo.write_text("max_budget_usd_per_taskk: 1.0\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(
+            [
+                "gate",
+                "--manifest",
+                str(manifest),
+                "--eval-result",
+                str(eval_result),
+                "--policy",
+                str(typo),
+            ]
+        )
+
+    assert excinfo.value.code == 2
+    assert "unknown rule" in capsys.readouterr().err

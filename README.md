@@ -259,6 +259,51 @@ uv run docket gate --manifest examples/claim-triage.manifest.yaml \
 RESULT: PASS
 ```
 
+### Policy as code — and CI sees the same rules
+
+The gate is data-driven at the policy layer: rules live in the `policy` table (versioned, hashed,
+tenant-scoped, `*` for global) and are evaluated **on promotion**. CI can evaluate the identical set
+by exporting it:
+
+```bash
+$ uv run docket policy export --out policies.yaml     # from the registry
+exported 1 policy(ies) to policies.yaml
+
+$ uv run docket gate --manifest examples/claim-triage.manifest.yaml \
+                     --eval-result examples/claim-triage.eval.json \
+                     --policy policies.yaml
+...
+[PASS] policy           ok (sha256:17ebc2e5…)
+RESULT: PASS
+```
+
+Two policies, one unchanged manifest — the gate answers differently:
+
+```
+$ ... --policy permissive.yaml        # max_budget_usd_per_task: 1.0
+[PASS] policy           ok (sha256:35b52ad4…)
+RESULT: PASS
+
+$ ... --policy strict.yaml            # min_success_rate: 0.99
+[FAIL] policy           success_rate 0.947 is below policy minimum 0.99
+RESULT: FAIL
+```
+
+Rules: `require_human_gate_for_criticality`, `max_budget_usd_per_task`, `max_latency_p95_ms`,
+`deny_tools`, `allow_tools`, `deny_models`, `max_data_scopes`, `min_success_rate`,
+`require_attestation`, `required_approvals_for_criticality`.
+
+- **A typo cannot become a silent no-op.** `max_budget_usd_per_taskk` is refused at write time
+  (`422 invalid_policy`, listing the known rules) and by the CI gate (exit 2), because a rule that
+  never matches is worse than a rule that fails.
+- **No evidence is not a pass.** `min_success_rate` with no eval result fails closed:
+  `policy requires success_rate >= 0.9 but no eval result exists`.
+- **The decision remembers its rules.** A promotion row carries `policy_hash` (the combined hash of
+  the active set), and the promote response returns it, so "which policy allowed this?" survives the
+  next policy edit.
+- Policy is tenant-scoped and additive: a tenant's rules apply alongside the global ones, and only
+  `required_approvals_for_criticality` can raise a requirement, never lower it.
+
 ### Eval evidence — a number is not proof
 
 A bare `success_rate` can be typed by anyone, so the gate demands the surrounding facts as well:
