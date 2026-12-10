@@ -28,7 +28,9 @@ def test_freeze_makes_resolve_refuse_with_the_reason(client):
     _promoted(client)
     assert client.get(f"{BASE}/resolve").status_code == 200
 
-    frozen = client.post(f"{BASE}:freeze", json={"reason": "prompt injection in the wild"}, headers=SECURITY)
+    frozen = client.post(
+        f"{BASE}:freeze", json={"reason": "prompt injection in the wild"}, headers=SECURITY
+    )
     assert frozen.status_code == 200, frozen.text
     assert frozen.json()["frozen"] is True
 
@@ -50,7 +52,9 @@ def test_unfreeze_restores_resolve(client):
 
 def test_double_freeze_and_double_unfreeze_are_refused(client):
     _promoted(client)
-    assert client.post(f"{BASE}:freeze", json={"reason": "first"}, headers=SECURITY).status_code == 200
+    assert (
+        client.post(f"{BASE}:freeze", json={"reason": "first"}, headers=SECURITY).status_code == 200
+    )
     again = client.post(f"{BASE}:freeze", json={"reason": "second"}, headers=SECURITY)
     assert again.status_code == 409
     assert again.json()["error"] == "already_frozen"
@@ -62,7 +66,9 @@ def test_double_freeze_and_double_unfreeze_are_refused(client):
 
 
 def test_freezing_an_unknown_agent_is_404(client):
-    response = client.post("/v1/agents/denizbank/ghost:freeze", json={"reason": "no such agent"}, headers=SECURITY)
+    response = client.post(
+        "/v1/agents/denizbank/ghost:freeze", json={"reason": "no such agent"}, headers=SECURITY
+    )
     assert response.status_code == 404
     assert response.json()["error"] == "agent_not_found"
 

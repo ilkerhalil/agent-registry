@@ -12,11 +12,11 @@ from datetime import datetime
 from pathlib import Path
 
 from . import service, store
-from .service import RegistryError
 from .artifacts import FileSystemStore
 from .config import get_settings
 from .db import close_pool, init_schema
 from .gate import gate_passed, load_catalogs, run_gate
+from .service import RegistryError
 from .signers import SignerError, get_signer
 from .webhooks import deliver_once
 

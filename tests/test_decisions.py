@@ -1,6 +1,6 @@
 """Karar kayıtları: her ret sonradan okunabilir olmalı."""
 
-from tests.conftest import MANIFEST, PUBLISHER, RUNTIME, SECURITY
+from tests.conftest import PUBLISHER, SECURITY
 
 
 def _invalid_body() -> dict:
