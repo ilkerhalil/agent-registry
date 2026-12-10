@@ -15,6 +15,7 @@ from . import service, store
 from .artifacts import FileSystemStore
 from .config import get_settings
 from .db import close_pool, init_schema
+from .doctor import run_doctor
 from .gate import gate_passed, load_catalogs, run_gate
 from .manifest import AgentManifest
 from .policy import combined_hash, evaluate, policy_hash, validate_rules
@@ -427,6 +428,16 @@ def cmd_revocations(args) -> int:
     return 0
 
 
+def cmd_doctor(_args) -> int:
+    """Kurulumu çalıştırmadan önce denetler; bir ✗ varsa çıkış kodu 1."""
+    findings = run_doctor()
+    for finding in findings:
+        print(f"[{'✓' if finding.ok else '✗'}] {finding.name:20} {finding.detail}")
+    failed = [finding for finding in findings if not finding.ok]
+    print("\nRESULT:", "OK" if not failed else f"{len(failed)} problem(s)")
+    return 0 if not failed else 1
+
+
 def cmd_cost(args) -> int:
     """Harcama raporu: koşu kayıtlarındaki maliyetten, ajan ve model kırılımıyla."""
     result = service.spend(tenant=args.tenant, since=args.since, until=args.until)
@@ -526,6 +537,9 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--tenant")
     export.add_argument("--out", "-o")
     export.set_defaults(func=cmd_policy_export)
+
+    s = sub.add_parser("doctor", help="check config, schema and state before running")
+    s.set_defaults(func=cmd_doctor)
 
     s = sub.add_parser("cost", help="spend per agent and model, from run attestations")
     s.add_argument("--tenant", required=True)

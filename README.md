@@ -405,6 +405,24 @@ prompt injection in the wild
 Both transitions (`agent.freeze`, `agent.unfreeze`) are audit events, so they land in the transparency
 log like any other state change.
 
+### `docket doctor` — what breaks before it breaks
+
+A fresh install fails in boring ways: no signing key, a migration that never ran, a freeze someone
+forgot to lift. One command checks the three layers:
+
+```bash
+$ uv run docket doctor
+[✓] signing_key          backend hmac, kid default
+[✓] schema               18 migration(s) applied
+[✓] frozen_agents        nothing is frozen
+[✓] pending_promotions   no expired pending promotions
+
+RESULT: OK
+```
+
+Exit code 1 with a `[✗]` line when something is wrong, so it belongs at the top of a deploy
+pipeline. "Unknown" never counts as healthy: every check prints ✓ or ✗.
+
 ### Spend, from the same rows you attest
 
 Every run attestation carries `cost_usd`, so the spend report is a query, not a second bookkeeping
