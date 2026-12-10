@@ -402,6 +402,26 @@ def cmd_revocations(args) -> int:
     return 0
 
 
+def cmd_cost(args) -> int:
+    """Harcama raporu: koşu kayıtlarındaki maliyetten, ajan ve model kırılımıyla."""
+    result = service.spend(tenant=args.tenant, since=args.since, until=args.until)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        return 0
+    print(
+        f"{result['tenant']}: ${result['total_usd']:.6f} over {result['runs']} run(s)"
+        f" · window {result['since'] or '—'} → {result['until'] or '—'}"
+    )
+    if result["unpriced_runs"]:
+        print(f"  {result['unpriced_runs']} run(s) reported no cost")
+    for row in result["by_agent"]:
+        print(
+            f"  {row['agent']:24} {row['model'] or 'unknown':20} "
+            f"{row['runs']:5} run  ${row['cost_usd']:.6f}"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="docket", description="docket — the registry for agents")
     sub = p.add_subparsers(dest="command", required=True)
@@ -481,6 +501,13 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--tenant")
     export.add_argument("--out", "-o")
     export.set_defaults(func=cmd_policy_export)
+
+    s = sub.add_parser("cost", help="spend per agent and model, from run attestations")
+    s.add_argument("--tenant", required=True)
+    s.add_argument("--since", help="ISO-8601 timestamp with timezone")
+    s.add_argument("--until", help="ISO-8601 timestamp with timezone")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_cost)
 
     s = sub.add_parser("explain", help="show why a request was refused")
     s.add_argument("decision_id", nargs="?", help="decision id (dec_...)")

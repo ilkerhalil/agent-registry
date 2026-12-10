@@ -1,4 +1,4 @@
-"""Acil durdurma uçları: dondur, çöz, değişiklikleri imleçle yayınla."""
+"""Acil durdurma ve harcama uçları."""
 
 from fastapi import APIRouter, Query
 
@@ -44,3 +44,24 @@ def frozen(principal: PrincipalDep, tenant: str | None = Query(default=None)):
     elif "*" not in principal.tenants and len(principal.tenants) == 1:
         tenant = next(iter(principal.tenants))
     return service.frozen_agents(tenant=tenant)
+
+
+@router.get("/v1/spend")
+def spend(
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+    since: str | None = Query(default=None, description="ISO-8601, timezone required"),
+    until: str | None = Query(default=None, description="ISO-8601, timezone required"),
+):
+    """Koşu kayıtlarındaki maliyetten türetilen harcama: kiracı, ajan, model."""
+    require_role(principal, "security", "publisher")
+    if tenant:
+        require_tenant(principal, tenant)
+        resolved = tenant
+    else:
+        if "*" in principal.tenants or len(principal.tenants) != 1:
+            raise service.RegistryError(
+                "tenant is required for this key", status=422, code="tenant_required"
+            )
+        resolved = next(iter(principal.tenants))
+    return service.spend(tenant=resolved, since=since, until=until)

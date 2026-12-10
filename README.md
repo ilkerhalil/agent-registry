@@ -403,6 +403,23 @@ prompt injection in the wild
 Both transitions (`agent.freeze`, `agent.unfreeze`) are audit events, so they land in the transparency
 log like any other state change.
 
+### Spend, from the same rows you attest
+
+Every run attestation carries `cost_usd`, so the spend report is a query, not a second bookkeeping
+system:
+
+```bash
+$ uv run docket cost --tenant acme
+acme: $0.001074 over 8 run(s) · window 2026-12-04T11:42:06Z → 2026-12-10T10:23:11Z
+  claim-triage-runner-e2e  fake-small               4 run  $0.000894
+  claim-triage-freeze      fake-small               4 run  $0.000180
+```
+
+`GET /v1/spend?tenant=&since=&until=` returns the same numbers as JSON, grouped by agent and by model
+(model read from the version's manifest, not guessed). Runs that reported no price are counted
+separately (`unpriced_runs`) instead of being folded into the total as zero — the same rule as an
+unpriced model refusing to run: unknown is not free.
+
 ## Signing: HMAC now, Cosign when you need it
 
 Both backends implement the same narrow interface (`sign` / `verify`), so callers do not change.

@@ -49,6 +49,7 @@ from .deployments import (
     stop_deployments,
     stop_env_deployments,
 )
+from .spend import spend_rows, spend_total
 from .freeze import (
     active_freezes,
     freeze_state,
@@ -120,6 +121,8 @@ __all__ = [
     "max_revocation_id",
     "record_revocation",
     "revocations_since",
+    "spend_rows",
+    "spend_total",
     "insert_approval",
     "insert_attestation",
     "insert_audit",

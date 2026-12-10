@@ -300,3 +300,9 @@ def test_gate_refuses_a_policy_with_a_typo(tmp_path, capsys):
 
     assert excinfo.value.code == 2
     assert "unknown rule" in capsys.readouterr().err
+
+
+def test_cost_reports_zero_for_an_unknown_tenant(capsys):
+    assert cli.main(["cost", "--tenant", "nobody"]) == 0
+    out = capsys.readouterr().out
+    assert "nobody: $0.000000 over 0 run(s)" in out
