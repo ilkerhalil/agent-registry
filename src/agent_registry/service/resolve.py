@@ -88,6 +88,20 @@ def resolve(
     if agent["retired_at"]:
         raise RegistryError(f"{tenant}/{name} is retired", status=404, code="agent_retired")
 
+    # Acil durdurma: dondurulmuş ajan çözümlenmez. 423 — kimlik doğru, kaynak kilitli.
+    state = store.freeze_state(tenant=tenant, name=name)
+    if state and state["frozen"]:
+        raise RegistryError(
+            f"{tenant}/{name} is frozen",
+            status=423,
+            code="agent_frozen",
+            detail={
+                "reason": state["reason"],
+                "frozen_at": state["ts"],
+                "frozen_by": state["actor"],
+            },
+        )
+
     settings = get_settings()
     chain = region_chain(settings, region)
     active = canary = None

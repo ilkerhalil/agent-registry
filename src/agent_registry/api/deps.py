@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 
 from ..auth import (
     AuthError,
@@ -15,19 +15,24 @@ from ..config import get_settings
 
 
 def _principal(
+    request: Request,
     authorization: str | None = Header(default=None),
     x_client_cert_subject: str | None = Header(default=None),
     x_client_cert_roles: str | None = Header(default=None),
     x_client_cert_tenants: str | None = Header(default=None),
 ) -> Principal:
     if authorization and authorization.startswith("Bearer "):
-        return authenticate(authorization.removeprefix("Bearer ").strip())
+        principal = authenticate(authorization.removeprefix("Bearer ").strip())
+        request.state.principal = principal  # hata yolu karar kaydında aktörü taşır
+        return principal
     if x_client_cert_subject and get_settings().trust_client_cert_header:
-        return principal_from_client_cert(
+        principal = principal_from_client_cert(
             x_client_cert_subject,
             x_client_cert_roles or "",
             x_client_cert_tenants or "",
         )
+        request.state.principal = principal
+        return principal
     raise AuthError("Bearer API key required")
 
 

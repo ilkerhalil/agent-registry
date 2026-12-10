@@ -309,6 +309,54 @@ evidence is complete, self-consistent, bound to the manifest's suite, immutable,
 is required — produced by a holder of the signing key. If you need the gate to be the evaluator, that
 is a different product; see the note in `PLAN.md`.
 
+## Why a refusal, and how long a freeze takes
+
+Two questions an operator asks after an incident, and both have a machine-readable answer.
+
+**Why was this refused?** Every refusal — schema validation, auth, a gate check, a frozen agent —
+returns a `decision_id` and is stored:
+
+```bash
+$ curl -s -X POST localhost:8100/v1/agents -H "Authorization: Bearer pub-denizbank" -d '{}' | jq -r .decision_id
+dec_<12 hex>
+$ uv run docket explain dec_<12 hex>
+2026-12-10T10:02:02Z  422  invalid_request
+  actor   ci-bot
+  tenant  denizbank
+  request POST /v1/agents  (request_id <hex>)
+  message request body failed validation
+  detail
+  {"fields": [{"loc": "body.name", "msg": "Field required"}]}
+```
+
+Ids and cursors differ per run; the fields above are what the commands print. The record carries
+actor, tenant, path, status, code and the field-level detail. `docket explain --last`
+is the "what just failed?" loop; `docket decisions prune --keep-days 90` is the retention knob. It is a
+diagnostic trail, separate from the audit ledger and its Merkle proofs.
+
+**How fast can an agent be stopped?** `:freeze` is append-only and it is enforced in two places:
+
+```bash
+$ uv run docket freeze denizbank/claim-triage --reason "prompt injection in the wild"
+frozen denizbank/claim-triage · cursor <n> · resolve now returns 423
+$ curl -s localhost:8100/v1/agents/denizbank/claim-triage/resolve -H "Authorization: Bearer runtime-denizbank" | jq -r '.error, .detail.reason'
+agent_frozen
+prompt injection in the wild
+```
+
+- **New runs** stop immediately: `resolve` returns `423` (the credential is fine, the resource is
+  locked), with the reason, who froze it and when.
+- **Running agents** poll `GET /v1/revocations?since=<cursor>` through the SDK and check the cached
+  answer before **every** model call and every tool call. The bound is the cache TTL — 2 s by default —
+  not the grant lifetime. `:unfreeze` is another event on the same cursor, so recovery needs no redeploy.
+- **Fail-closed:** a run that has been going while the registry stayed unreachable for 30 s aborts with
+  `AgentFrozen` rather than assuming it is allowed.
+- The abort is attested: `outcome=aborted`, `error_code=agent_frozen`, and a frozen run is written to
+  the journal as `status=error`, so it can never become an eval case.
+
+Both transitions (`agent.freeze`, `agent.unfreeze`) are audit events, so they land in the transparency
+log like any other state change.
+
 ## Signing: HMAC now, Cosign when you need it
 
 Both backends implement the same narrow interface (`sign` / `verify`), so callers do not change.

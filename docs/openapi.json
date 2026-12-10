@@ -41,7 +41,7 @@
         "type": "object"
       },
       "AgentManifest": {
-        "description": "Bir ajan s\u00fcr\u00fcm\u00fcn\u00fcn s\u00f6zle\u015fmesi. De\u011fi\u015fmez: yeni s\u00fcr\u00fcm = yeni manifest.",
+        "description": "Bir ajan sürümünün sözleşmesi. Değişmez: yeni sürüm = yeni manifest.",
         "properties": {
           "agent": {
             "title": "Agent",
@@ -223,6 +223,20 @@
           "min_success_rate"
         ],
         "title": "EvalSpec",
+        "type": "object"
+      },
+      "FreezeIn": {
+        "properties": {
+          "reason": {
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "FreezeIn",
         "type": "object"
       },
       "GrantVerifyIn": {
@@ -564,7 +578,7 @@
     },
     "/metrics": {
       "get": {
-        "description": "Prometheus metin bi\u00e7imi. Toplamlar kirac\u0131 kapsaml\u0131d\u0131r (security rol\u00fc).",
+        "description": "Prometheus metin biçimi. Toplamlar kiracı kapsamlıdır (security rolü).",
         "operationId": "metrics_metrics_get",
         "parameters": [
           {
@@ -657,7 +671,7 @@
     },
     "/readyz": {
       "get": {
-        "description": "Readiness: veritaban\u0131 eri\u015filebilir mi? Probe'lar i\u00e7in auth'suz.",
+        "description": "Readiness: veritabanı erişilebilir mi? Probe'lar için auth'suz.",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {
@@ -1057,7 +1071,7 @@
     },
     "/v1/agents/{tenant}/{name}/deployments/{env}/{region}:drain": {
       "post": {
-        "description": "B\u00f6lgeyi trafikten \u00e7\u0131kar\u0131r: resolve o b\u00f6lgeyi atlar, zincirdeki s\u0131radakine d\u00fc\u015fer.",
+        "description": "Bölgeyi trafikten çıkarır: resolve o bölgeyi atlar, zincirdeki sıradakine düşer.",
         "operationId": "drain_deployment_v1_agents__tenant___name__deployments__env___region__drain_post",
         "parameters": [
           {
@@ -2322,6 +2336,127 @@
         "summary": "Validate Version"
       }
     },
+    "/v1/agents/{tenant}/{name}:freeze": {
+      "post": {
+        "description": "Dondurulmuş ajan çözümlenmez (423); koşan ajanlar imleçten görür.",
+        "operationId": "freeze_v1_agents__tenant___name__freeze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "title": "Tenant",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-roles",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-tenants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreezeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Freeze"
+      }
+    },
     "/v1/agents/{tenant}/{name}:retire": {
       "post": {
         "operationId": "retire_agent_v1_agents__tenant___name__retire_post",
@@ -2430,6 +2565,116 @@
           }
         },
         "summary": "Retire Agent"
+      }
+    },
+    "/v1/agents/{tenant}/{name}:unfreeze": {
+      "post": {
+        "operationId": "unfreeze_v1_agents__tenant___name__unfreeze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "title": "Tenant",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-roles",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-tenants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unfreeze"
       }
     },
     "/v1/audit": {
@@ -3326,7 +3571,7 @@
     },
     "/v1/catalogs/tools/{name}/approval": {
       "delete": {
-        "description": "\u015eema onay\u0131n\u0131 geri al\u0131r: onaylanmam\u0131\u015f ara\u00e7la ajan \u00e7al\u0131\u015ft\u0131r\u0131lamaz.",
+        "description": "Şema onayını geri alır: onaylanmamış araçla ajan çalıştırılamaz.",
         "operationId": "revoke_tool_approval_v1_catalogs_tools__name__approval_delete",
         "parameters": [
           {
@@ -3444,7 +3689,7 @@
     },
     "/v1/catalogs/{kind}/{name}/impact": {
       "get": {
-        "description": "Etki analizi: bu ara\u00e7/model aktif s\u00fcr\u00fcmlerde nerede kullan\u0131l\u0131yor?",
+        "description": "Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?",
         "operationId": "catalog_impact_v1_catalogs__kind___name__impact_get",
         "parameters": [
           {
@@ -3569,9 +3814,230 @@
         "summary": "Catalog Impact"
       }
     },
+    "/v1/decisions": {
+      "get": {
+        "operationId": "list_decisions_v1_decisions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-roles",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-tenants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Decisions"
+      }
+    },
+    "/v1/decisions/{decision_id}": {
+      "get": {
+        "operationId": "get_decision_v1_decisions__decision_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-roles",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-tenants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Decision"
+      }
+    },
     "/v1/export/audit": {
       "get": {
-        "description": "Uyum d\u0131\u015fa aktar\u0131m\u0131: JSONL; kay\u0131tlar silinmez.",
+        "description": "Uyum dışa aktarımı: JSONL; kayıtlar silinmez.",
         "operationId": "export_audit_v1_export_audit_get",
         "parameters": [
           {
@@ -3724,9 +4190,117 @@
         "summary": "Export Audit"
       }
     },
+    "/v1/frozen": {
+      "get": {
+        "operationId": "frozen_v1_frozen_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-roles",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-tenants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Frozen"
+      }
+    },
     "/v1/grants/verify": {
       "post": {
-        "description": "Ara\u00e7lar imzalama anahtar\u0131n\u0131 ta\u015f\u0131madan grant'\u0131 registry'ye do\u011frulatabilir.",
+        "description": "Araçlar imzalama anahtarını taşımadan grant'ı registry'ye doğrulatabilir.",
         "operationId": "verify_grant_endpoint_v1_grants_verify_post",
         "parameters": [
           {
@@ -3829,7 +4403,7 @@
     },
     "/v1/keys": {
       "get": {
-        "description": "Grant public key'leri (JWKS); ara\u00e7lar imzalama s\u0131rr\u0131 ta\u015f\u0131madan do\u011frular.",
+        "description": "Grant public key'leri (JWKS); araçlar imzalama sırrı taşımadan doğrular.",
         "operationId": "keys_v1_keys_get",
         "parameters": [
           {
@@ -4256,9 +4830,125 @@
         "summary": "Approve Promotion"
       }
     },
+    "/v1/revocations": {
+      "get": {
+        "description": "`since` imlecinden sonraki dondurma/çözme olayları (koşan ajanlar bunu çeker).",
+        "operationId": "revocations_v1_revocations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Since",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-roles",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-cert-tenants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revocations"
+      }
+    },
     "/v1/transparency/consistency": {
       "get": {
-        "description": "`from_size` k\u00f6k\u00fcn\u00fcn bug\u00fcnk\u00fc k\u00f6k\u00fcn \u00f6n eki oldu\u011funu kan\u0131tlar (security rol\u00fc).",
+        "description": "`from_size` kökünün bugünkü kökün ön eki olduğunu kanıtlar (security rolü).",
         "operationId": "transparency_consistency_v1_transparency_consistency_get",
         "parameters": [
           {
@@ -4361,7 +5051,7 @@
     },
     "/v1/transparency/proof": {
       "get": {
-        "description": "Bir audit sat\u0131r\u0131n\u0131n a\u011faca dahil oldu\u011funu kan\u0131tlar (security rol\u00fc).",
+        "description": "Bir audit satırının ağaca dahil olduğunu kanıtlar (security rolü).",
         "operationId": "transparency_proof_v1_transparency_proof_get",
         "parameters": [
           {
@@ -4464,7 +5154,7 @@
     },
     "/v1/transparency/root": {
       "get": {
-        "description": "Denetim izinin Merkle k\u00f6k\u00fc, registry anahtar\u0131yla imzal\u0131 (security rol\u00fc).",
+        "description": "Denetim izinin Merkle kökü, registry anahtarıyla imzalı (security rolü).",
         "operationId": "transparency_root_v1_transparency_root_get",
         "parameters": [
           {

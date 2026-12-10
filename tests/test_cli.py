@@ -203,3 +203,37 @@ def test_no_db_is_explicitly_unverified_and_fails(tmp_path, capsys):
 def test_parser_requires_a_command():
     with pytest.raises(SystemExit):
         cli.main([])
+
+
+def test_explain_prints_a_stored_decision(capsys):
+    store.insert_decision(
+        decision_id="dec_cli_1",
+        actor="ci-bot",
+        tenant="denizbank",
+        method="POST",
+        path="/v1/agents",
+        status=422,
+        code="invalid_request",
+        message="request body failed validation",
+        detail={"fields": [{"loc": "body.name", "msg": "Field required"}]},
+    )
+    code = cli.main(["explain", "dec_cli_1"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "invalid_request" in out
+    assert "body.name" in out
+
+
+def test_explain_unknown_id_fails(capsys):
+    assert cli.main(["explain", "dec_missing"]) == 1
+    assert "decision not found" in capsys.readouterr().err
+
+
+def test_explain_last_without_rows_says_so(capsys):
+    assert cli.main(["explain", "--last"]) == 1
+    assert "no decisions recorded yet" in capsys.readouterr().err
+
+
+def test_decisions_prune_refuses_zero_without_confirmation(capsys):
+    assert cli.main(["decisions", "prune", "--keep-days", "0"]) == 2
+    assert "refusing" in capsys.readouterr().err

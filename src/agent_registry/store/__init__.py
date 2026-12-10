@@ -31,6 +31,12 @@ from .catalogs import (
     upsert_team,
     upsert_tool,
 )
+from .decisions import (
+    get_decision,
+    insert_decision,
+    prune_decisions,
+    recent_decisions,
+)
 from .deployments import (
     failover_counts,
     get_active_deployment,
@@ -42,6 +48,13 @@ from .deployments import (
     stop_canary_deployments,
     stop_deployments,
     stop_env_deployments,
+)
+from .freeze import (
+    active_freezes,
+    freeze_state,
+    max_revocation_id,
+    record_revocation,
+    revocations_since,
 )
 from .metrics import (
     attestation_outcomes,
@@ -96,10 +109,17 @@ __all__ = [
     "get_deployment",
     "get_active_version",
     "get_agent",
+    "get_decision",
+    "active_freezes",
     "get_canary_deployment",
     "get_promotion_context",
     "get_version",
     "insert_agent",
+    "insert_decision",
+    "freeze_state",
+    "max_revocation_id",
+    "record_revocation",
+    "revocations_since",
     "insert_approval",
     "insert_attestation",
     "insert_audit",
@@ -113,6 +133,8 @@ __all__ = [
     "list_policies",
     "list_teams",
     "list_tenants",
+    "prune_decisions",
+    "recent_decisions",
     "list_tools",
     "list_versions",
     "list_webhooks",

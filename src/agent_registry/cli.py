@@ -11,7 +11,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import store
+from . import service, store
+from .service import RegistryError
 from .artifacts import FileSystemStore
 from .config import get_settings
 from .db import close_pool, init_schema
@@ -238,6 +239,91 @@ def cmd_agents(args) -> int:
     return 0
 
 
+def cmd_explain(args) -> int:
+    """Bir reddin nedenini gösterir: kod, aktör, yol, ayrıntı."""
+    row: dict | None
+    if args.last:
+        rows = store.recent_decisions(limit=1)
+        if not rows:
+            print("no decisions recorded yet", file=sys.stderr)
+            return 1
+        row = rows[0]
+    else:
+        if not args.decision_id:
+            print("error: give a decision id or --last", file=sys.stderr)
+            return 2
+        row = store.get_decision(args.decision_id)
+        if row is None:
+            print(f"decision not found: {args.decision_id}", file=sys.stderr)
+            return 1
+
+    print(f"{row['ts'].isoformat()}  {row['status']}  {row['code']}")
+    print(f"  actor   {row['actor']}")
+    print(f"  tenant  {row['tenant'] or '-'}")
+    print(f"  request {row['method']} {row['path']}  (request_id {row['request_id'] or '-'})")
+    print(f"  message {row['message']}")
+    if row["detail"]:
+        print("  detail")
+        print(json.dumps(row["detail"], indent=4, ensure_ascii=False, default=str))
+    return 0
+
+
+def cmd_decisions_prune(args) -> int:
+    if args.keep_days < 1 and not args.yes:
+        print("error: refusing to keep fewer than one day without --yes", file=sys.stderr)
+        return 2
+    removed = store.prune_decisions(keep_days=args.keep_days)
+    print(f"pruned {removed} decision(s) older than {args.keep_days} day(s)")
+    return 0
+
+
+def cmd_freeze(args) -> int:
+    tenant, _, name = args.agent.partition("/")
+    if not name:
+        print("error: use <tenant>/<name>", file=sys.stderr)
+        return 2
+    try:
+        result = service.freeze(tenant=tenant, name=name, reason=args.reason, actor="cli")
+    except RegistryError as exc:
+        print(f"refused: {exc.code}: {exc.message}", file=sys.stderr)
+        return 1
+    print(f"frozen {tenant}/{name} · cursor {result['cursor']} · resolve now returns 423")
+    return 0
+
+
+def cmd_unfreeze(args) -> int:
+    tenant, _, name = args.agent.partition("/")
+    if not name:
+        print("error: use <tenant>/<name>", file=sys.stderr)
+        return 2
+    try:
+        result = service.unfreeze(tenant=tenant, name=name, actor="cli")
+    except RegistryError as exc:
+        print(f"refused: {exc.code}: {exc.message}", file=sys.stderr)
+        return 1
+    print(f"unfrozen {tenant}/{name} · cursor {result['cursor']}")
+    return 0
+
+
+def cmd_frozen(args) -> int:
+    result = service.frozen_agents(tenant=args.tenant)
+    if not result["count"]:
+        print("no frozen agents")
+        return 0
+    for row in result["frozen"]:
+        print(f"{row['tenant']:12} {row['name']:24} {row['ts'].isoformat()}  {row['reason']}")
+    return 0
+
+
+def cmd_revocations(args) -> int:
+    result = service.revocations(since=args.since, limit=args.limit)
+    for row in result["changes"]:
+        state = "frozen" if row["frozen"] else "unfrozen"
+        print(f"{row['id']:6} {row['ts'].isoformat()}  {state:9} {row['tenant']}/{row['name']}")
+    print(f"cursor {result['cursor']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="docket", description="docket — the registry for agents")
     sub = p.add_subparsers(dest="command", required=True)
@@ -306,6 +392,38 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("gc-artifacts", help="delete eval artifacts no version references")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(func=cmd_gc_artifacts)
+
+    s = sub.add_parser("explain", help="show why a request was refused")
+    s.add_argument("decision_id", nargs="?", help="decision id (dec_...)")
+    s.add_argument("--last", action="store_true", help="the most recent decision")
+    s.set_defaults(func=cmd_explain)
+
+    s = sub.add_parser("decisions", help="manage decision records")
+    decisions_sub = s.add_subparsers(dest="decisions_command", required=True)
+    prune = decisions_sub.add_parser("prune", help="delete decision records older than N days")
+    prune.add_argument("--keep-days", type=int, default=90)
+    prune.add_argument(
+        "--yes", action="store_true", help="confirm a retention window under one day"
+    )
+    prune.set_defaults(func=cmd_decisions_prune)
+
+    s = sub.add_parser("freeze", help="stop an agent now (resolve returns 423)")
+    s.add_argument("agent", help="<tenant>/<name>")
+    s.add_argument("--reason", required=True)
+    s.set_defaults(func=cmd_freeze)
+
+    s = sub.add_parser("unfreeze", help="lift a freeze")
+    s.add_argument("agent", help="<tenant>/<name>")
+    s.set_defaults(func=cmd_unfreeze)
+
+    s = sub.add_parser("frozen", help="list frozen agents")
+    s.add_argument("--tenant")
+    s.set_defaults(func=cmd_frozen)
+
+    s = sub.add_parser("revocations", help="freeze events after a cursor")
+    s.add_argument("--since", type=int, default=0)
+    s.add_argument("--limit", type=int, default=500)
+    s.set_defaults(func=cmd_revocations)
 
     s = sub.add_parser("agents", help="envanter")
     s.add_argument("--tenant")

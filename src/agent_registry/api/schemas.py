@@ -43,6 +43,10 @@ class AttestIn(BaseModel):
     cost_usd: float | None = Field(default=None, ge=0)
 
 
+class FreezeIn(BaseModel):
+    reason: str = Field(min_length=3)
+
+
 class GrantVerifyIn(BaseModel):
     token: str = Field(min_length=1)
     audience: str | None = None

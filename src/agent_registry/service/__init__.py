@@ -4,6 +4,7 @@ from docket.payload import build_signed_payload
 
 from .catalogs import load_catalog_data
 from .common import RegistryError
+from .freeze import freeze, frozen_agents, revocations, unfreeze
 from .lifecycle import (
     approve_promotion,
     promote_version,
@@ -32,6 +33,8 @@ __all__ = [
     "approve_promotion",
     "attest",
     "drain",
+    "freeze",
+    "frozen_agents",
     "build_signed_payload",
     "create_version",
     "eval_evidence",
@@ -47,6 +50,8 @@ __all__ = [
     "retire_agent",
     "rollback_version",
     "resolve",
+    "revocations",
+    "unfreeze",
     "transition",
     "transparency_consistency",
     "transparency_proof",
