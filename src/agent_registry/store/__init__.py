@@ -49,7 +49,6 @@ from .deployments import (
     stop_deployments,
     stop_env_deployments,
 )
-from .spend import spend_rows, spend_total
 from .freeze import (
     active_freezes,
     freeze_state,
@@ -73,6 +72,7 @@ from .promotions import (
     insert_promotion,
     set_promotion_decision,
 )
+from .spend import spend_rows, spend_total
 from .versions import (
     get_active_version,
     get_version,

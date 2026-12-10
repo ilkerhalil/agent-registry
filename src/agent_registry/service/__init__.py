@@ -5,7 +5,6 @@ from docket.payload import build_signed_payload
 from .catalogs import load_catalog_data
 from .common import RegistryError
 from .freeze import freeze, frozen_agents, revocations, unfreeze
-from .spend import spend
 from .lifecycle import (
     approve_promotion,
     promote_version,
@@ -24,6 +23,7 @@ from .registry import (
     validate_version,
 )
 from .resolve import attest, drain, region_chain, resolve
+from .spend import spend
 from .transparency import consistency as transparency_consistency
 from .transparency import proof as transparency_proof
 from .transparency import root as transparency_root
