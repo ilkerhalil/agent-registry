@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from .. import service
 from ..auth import AuthError, require_role, require_tenant
 from ..db import ping
-from ..ui import UI_HTML
+from ..web import index_html
 from .deps import PrincipalDep
 from .schemas import AgentCreate, PromoteIn, VersionCreate
 
@@ -33,7 +33,7 @@ def readyz():
 @router.get("/ui", response_class=HTMLResponse, include_in_schema=False)
 def ui():
     """Statik kabuk: veri içermez, çağrıları tarayıcı kullanıcının anahtarıyla yapar."""
-    return HTMLResponse(UI_HTML)
+    return HTMLResponse(index_html())
 
 
 @router.post("/v1/agents", status_code=201)

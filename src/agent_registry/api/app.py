@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg.errors import IntegrityError
 
 from ..auth import AuthError
@@ -14,6 +15,7 @@ from ..decisions import record_refusal
 from ..middleware import BodySizeLimitMiddleware, RateLimitMiddleware
 from ..observability import RequestContextMiddleware, setup_telemetry
 from ..service import RegistryError
+from ..web import WEB_DIR
 from .routes_core import router as core_router
 from .routes_decisions import router as decisions_router
 from .routes_freeze import router as freeze_router
@@ -37,6 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(decisions_router)
     app.include_router(inspect_router)
     app.include_router(freeze_router)
+    app.mount("/ui", StaticFiles(directory=WEB_DIR, html=True), name="ui")
 
     @app.exception_handler(IntegrityError)
     async def _integrity_error(_request, exc: IntegrityError):
