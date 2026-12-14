@@ -1,0 +1,135 @@
+# Threat model
+
+What the signatures, the immutability rules and the audit ledger actually protect against — and,
+just as importantly, what they do not. A security document that only lists strengths is decoration.
+
+**Scope:** the registry, the signed manifest a runtime receives, the grant, and the audit trail.
+**Out of scope:** the host that runs the agent, the model provider, the tools themselves, and the
+humans who approve things.
+
+## The assets
+
+| Asset | Why it matters | Where it lives |
+|---|---|---|
+| Manifest content | It decides which tools and data scopes a version may use | `agent_version.manifest_json` (immutable) + signature |
+| Signing key | Anyone holding it can mint a manifest the runtime will accept | Env / KMS / file, never in the database |
+| Grant | Short-lived proof that scopes were authorised for a run | Signed by the grant key (Ed25519), verified by the tool |
+| Audit trail | The record of who allowed what | `audit_event`, append-only via trigger |
+| Decision record | Why a request was refused | `decision`, prunable, diagnostic only |
+
+## Attackers and what happens
+
+### 1. Someone with write access to the agent repository
+
+They can change the manifest and open a PR. They **cannot** make that change live: promotion re-runs
+the gate server-side, and the gate reads the catalogs and eval evidence from the registry, not from
+the PR. Result: a refused promotion with a `decision_id` explainable afterwards.
+
+**Residual risk:** they can change the *code* the manifest describes. The registry binds a hash, not
+a binary; supply-chain integrity of the image is your build system's job.
+
+### 2. Someone who can modify the response in transit
+
+The manifest is signed over `manifest_hash`; the runtime re-hashes the canonical manifest and compares.
+Editing `data_scopes` in flight breaks the hash even though the signature still verifies. This is the
+exact case `examples/demo.py` step 6 reproduces.
+
+**Residual risk:** with the HMAC backend the shared secret is also able to *produce* signatures. Use
+cosign if the runtime host is less trusted than the registry host.
+See “Choosing a backend” below.
+
+### 3. Someone who can read the audit trail's database
+
+They cannot quietly rewrite history: a Postgres trigger rejects `UPDATE` and `DELETE` on
+`audit_event`. The transparency log links entries into a Merkle tree, and
+`GET /v1/transparency/root` / `/proof?audit_id=` / `/consistency?from_size=` let a third party
+verify that a row is in the tree the registry published — a deleted row breaks consistency between
+two published roots.
+
+**Residual risk:** someone with superuser rights can disable the trigger or restore an older dump.
+The answer is the exported JSONL (`GET /v1/export/audit`, `docket archive-audit`) shipped to storage
+you do not administer from the same account. That is an operational control, not a code one.
+
+### 4. A runtime that ignores the SDK
+
+The registry is authoritative only for processes that ask. An attacker who can run arbitrary code on
+the host can read the cached manifest directly and skip verification.
+
+**Mitigation, and its limit:** network policy (the agent can reach tools and models, but not the
+registry's database), and the admission webhook for Kubernetes pods. If your hosts are not
+constrained, no manifest scheme saves you — this is the honest boundary of the design.
+
+### 5. A frozen agent that keeps running
+
+Freeze stops new runs immediately (`423`) and running ones within the SDK's cache TTL — measured at
+~1.6 s with a 2 s TTL. A process that never polls is not stopped.
+
+**Mitigation:** keep the TTL low for high-criticality agents; the SDK fails closed when the cache is
+stale beyond `revocation_max_stale_seconds` (30 s) while the registry is unreachable. Both knobs are
+explicit so the window is a decision, not a surprise.
+
+### 6. A compromised registry process
+
+It can sign anything and read everything. The registry is a trust anchor; treat it like a CA.
+
+**Mitigation:** run it with the smallest key it needs, keep the signing key in a secret manager or
+KMS-backed environment, rotate with `REGISTRY_SIGNING_KEYS` (new kid active, old kids still verifying)
+and watch for `kid` changes in the access log. Detection, not prevention: a compromised CA is a
+recovery problem.
+
+### 7. A forged eval result
+
+The gate requires completeness (case counts, dataset hash, harness version, timestamps) and, when
+`EVAL_REQUIRE_ATTESTATION=true`, a signature over the canonical payload. A hand-typed `success_rate`
+fails check 2.
+
+**Residual risk:** the attestation proves *who produced* the number, not that the number is right.
+A team that writes a bad eval suite gets a signed bad number. The gate checks provenance and
+internal consistency; it cannot check whether the test cases resemble production.
+
+### 8. Cross-tenant access
+
+Tenant isolation is enforced in the service layer, not only by query filters: `resolve` refuses to
+cross a tenant boundary even for a wildcard key, and every governance route calls `require_tenant`.
+Reads of another tenant's decision record are `403`.
+
+**Residual risk:** a bug in a new route that forgets `require_tenant`. `tests/test_catalog_tenancy.py`, `tests/test_decisions.py` and the freeze tests
+exist to catch exactly that class of regression.
+
+## Choosing a signing backend
+
+| | HMAC (`REGISTRY_SIGNING_KEY`) | Cosign (`SIGNING_BACKEND=cosign`) |
+|---|---|---|
+| What the verifier needs | The shared secret | Only the public key |
+| Blast radius if the runtime host leaks | Attacker can sign manifests | Attacker learns nothing usable |
+| Setup | Trivial | `cosign generate-key-pair` |
+| Rotation | `REGISTRY_SIGNING_KEYS` with kid map | New key pair, publish new public key |
+| Recommendation | Single trust domain, everything you run | Multi-party, or runtimes you do not fully control |
+
+Both implement the same `sign`/`verify` interface; switching does not change application code, only
+configuration. Grants use a separate Ed25519 key so a tool can verify a grant without being able to
+mint one.
+
+## Replay and expiry
+
+- A resolved manifest carries `expires_at`. The SDK refuses an expired manifest even if the signature
+  is valid, and falls back to its on-disk copy only until that timestamp.
+- Grants are short-lived and scope-bound; `require_scopes` checks the grant's audience and identity,
+  so a grant for `acme/claim-triage` cannot be replayed against another agent.
+- `POST /v1/agents/{tenant}/{name}/attest` records what the runtime actually loaded, which is the
+  signal that catches “resolved one version, ran another”.
+
+## What is deliberately not defended
+
+- **A malicious model provider.** The registry cannot make the model honest.
+- **Prompt injection through data.** Tool scopes bound the blast radius; they do not sanitize
+  content.
+- **Insider with production database superuser.** Detected by exports, not prevented by schema.
+- **Denial of service.** There is a body-size limit and an in-process rate limiter, sized for a
+  single node. A real deployment puts this behind an ingress.
+
+## Reviewing this document
+
+If you deploy docket, the useful question is not “is it secure” but *which line of this table is
+false in our environment*. Every claim here maps to a test or a command in the repository; the ones
+that map only to an operational control are labelled that way on purpose.

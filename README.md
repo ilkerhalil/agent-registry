@@ -4,18 +4,46 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 
-**docket is a small service that makes "which agent is allowed to run, and with what access?" an answerable question.**
+**docket is a small service that answers five questions about your agents — with a runtime that is
+forced to obey the answers.**
 
-Agents multiply faster than anyone tracks them: copies of the same agent, versions with no owner,
-no record of what data a given version could reach. A wiki page does not fix this, because a list
-does not bind the runtime.
+Six months after the first agent ships, someone asks: *which version is in production? what can it
+reach? who owns it? what was live on the day of the incident? if we decide at 03:00 that it must stop,
+how long until it actually stops?* Nothing is broken that day. The agent is running fine. What is
+broken is that the answers live in a wiki page, and a wiki page has no power over a process.
 
 > Agent sprawl is not a documentation problem. It is a runtime problem.
 
-This registry is the single source of truth the runtime is **forced** to obey: versions are immutable,
-promotion is gated, resolution is signed, and the audit trail is append-only at the database level.
+**If you can answer all five in under a minute, you do not need this project.** Keep your README and
+come back when the second team asks who owns what. If you cannot — and especially if the answer to the
+fourth is "we'd check the deploy log, if it still exists" — read on. The full argument, including what
+adoption costs and when *not* to do it: [**docs/why-docket.md**](docs/why-docket.md).
 
-## How it fits together
+## The fixes teams try first, and where each one stops
+
+| The usual answer | What it genuinely gives you | Where it stops |
+|---|---|---|
+| A wiki page or spreadsheet | A snapshot of intent | Wrong the moment someone deploys a hotfix — and *confidently* wrong. Cannot stop a process. |
+| Naming conventions + `CODEOWNERS` | Ownership in Git | Ownership is not permission: it says who to ask, not what the process may reach |
+| An API gateway / service mesh | In-flight enforcement (mTLS, allow-lists, rate limits) | Decides per call, not per version; by the time it sees traffic the agent already started |
+| Observability + alerts | Traces, cost, dashboards | Reports that a retired version is serving traffic; does not refuse it |
+| "We review every PR" | Human judgement | Does not survive hand-edited config in a deploy pipeline, and produces no machine-checkable evidence |
+| MLflow / model registry | Model metrics and artifacts | No agent identity, tool scope, permission sets or retirement semantics |
+| Kubernetes ConfigMap | Distribution and rollout | Ships config without an eval gate, a signature, or an audit of who allowed it |
+
+All seven fail at the same joint: nothing binds **(a) what the code is, (b) what it may reach,
+(c) the evidence it was checked, and (d) the running process** — with a mechanism that makes
+disagreement impossible instead of impolite.
+
+## What docket does about it
+
+Three contracts, each enforced somewhere the application cannot argue with:
+
+| Contract | What it means | Why it cannot be bypassed |
+|---|---|---|
+| **Manifest** | What the agent is, what it may reach, how it is evaluated | Immutable: a change is a new row, never an `UPDATE`; `manifest_hash = sha256(canonical manifest)` |
+| **Runtime** | Runs only what the registry resolved | Verifies the signature, re-hashes the manifest locally, refuses expired manifests, stops when the cache TTL runs out |
+| **Audit** | Who promoted what, when | Postgres trigger rejects `UPDATE` and `DELETE` on `audit_event` |
 
 ```
    manifest.yaml ──► CI gate (8 checks) ──► registry ──► promote (gate re-runs server-side)
@@ -25,39 +53,45 @@ promotion is gated, resolution is signed, and the audit trail is append-only at 
                      runtime re-hashes      (HMAC or Cosign)
 ```
 
-There is no escape hatch at any of the three joints:
+## Is this proportionate for you?
 
-| Contract | What it means | Why it cannot be bypassed |
-|---|---|---|
-| **Manifest** | What the agent is, what it may reach, how it is evaluated | Immutable: a change is a new row, never an `UPDATE`; `manifest_hash = sha256(canonical manifest)` |
-| **Runtime** | Runs only what the registry resolved | Verifies the signature, re-hashes the manifest locally, refuses expired manifests, stops when the cache TTL runs out |
-| **Audit** | Who promoted what, when | Postgres trigger rejects `UPDATE` and `DELETE` on `audit_event` |
+**A good fit when:** more than a handful of agents, or more than one team; agents touch data with
+different sensitivity; you already run Postgres; someone will own an on-call rota for the thing that
+sits in every agent's start-up path.
 
-## The suite
+**Not a good fit when** — literally, not as a disclaimer:
 
-Four packages, one contract:
+- **Fewer than ~3 agents, one team.** A manifest file plus review is proportionate.
+- **You do not control the runtime.** If the agent runs inside a vendor's SaaS, a registry is
+  documentation with extra steps.
+- **You cannot produce eval evidence and will not invest in it.** Half the value is the gate; a
+  registry with an unchecked gate is a version log.
+- **You need sub-second per-call authorisation.** docket decides at resolve time and bounds the stop
+  window with a cache TTL (measured: **1587 ms** with a 2000 ms TTL). Per-call policy belongs in a
+  gateway, or in OPA in front of your tools.
 
-| Package | What it is |
-|---|---|
-| `docket-server` | This repo: control plane, API, audit ledger, gate CLI |
-| `docket-sdk` | Client contract — manifest, signed resolve, grants, evidence (no server deps) |
-| `docket-runner` | Runs an agent under a grant; MCP lock, journal, telemetry |
-| `docket-evalkit` | Produces the eval evidence the gate accepts |
+## What it costs
 
-**Nothing is on PyPI yet.** The names `docket-*` are unclaimed and the wheels build and install
-(`uv build --no-sources`), but publication waits on the PyPI trusted-publisher definitions. Until
-then, install from the repo, not from the index. The exact steps, the tag order and the failure modes
-are in [docs/publishing.md](docs/publishing.md).
+- **One service and a database.** A container plus Postgres 16. No broker, no operator, no second
+  control plane.
+- **A manifest per agent**, around 40 lines. The first one takes an hour, because it forces answers to
+  questions nobody had written down.
+- **An eval suite that produces evidence.** Without it, check 2 refuses your first promotion. Plan
+  that as work, not as a side effect.
+- **One step in your delivery flow:** `promote` instead of "deploy the branch".
+- **Someone on call for the registry.** It sits in the start-up path of every agent; when it is down,
+  agents start from their last verified cache until it expires.
 
-The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
-`agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`
-(`agent-registry` stays as an alias).
+Staged rollout with exit criteria and rollbacks per stage:
+[**docs/adoption.md**](docs/adoption.md).
 
-## Quickstart
+## Quickstart — ten minutes
 
 ```bash
 docker compose up -d db          # Postgres 16 on 127.0.0.1:5433
 uv sync --extra dev
+uv run docket init-db            # → schema applied
+uv run docket doctor             # → RESULT: OK, or the reason it will not run
 uv run python examples/demo.py   # register → version → eval → promote → resolve → audit
 ```
 
@@ -97,136 +131,30 @@ after signing. It recomputes the hash, sees the mismatch and refuses to run the 
 check alone would pass — the signature covers `manifest_hash`, so unless the content is re-hashed
 locally, a tampered manifest still verifies.
 
-## Examples
+## The suite
 
-`examples/` ships three manifests that pass the gate and four that are built to fail — one per check,
-so the gate's behaviour is something you can run rather than something you have to trust.
+Four packages, one contract:
 
-```bash
-bash examples/gate_all.sh
-```
-
-```
-PASS expected
-examples/claim-triage.manifest.yaml                  PASS
-examples/support-triage.manifest.yaml                PASS
-examples/kb-rag.manifest.yaml                        PASS
-
-FAIL expected — each one trips a different check
-examples/broken/unknown-tool.manifest.yaml           FAIL
-examples/broken/unregistered-model.manifest.yaml     FAIL
-examples/broken/scope-escape.manifest.yaml           FAIL
-examples/support-triage.manifest.yaml                FAIL
-
-pass=3 fail=4
-```
-
-| Example | What it shows |
+| Package | What it is |
 |---|---|
-| `claim-triage` | Happy path: three tools, classifier + escalation model, human gate above a threshold |
-| `support-triage` | Second domain: ticket creation, narrower scopes, stricter human gate |
-| `kb-rag` | Retrieval-augmented answering: embeddings, one read-only scope, citation-grounding suite |
-| `broken/unknown-tool` | Fails check 4 — calls a tool nobody registered |
-| `broken/unregistered-model` | Fails check 5 — a shadow model in `model_policy` |
-| `broken/scope-escape` | Fails check 3 — asks for a scope its team may not have |
-| `broken/low-eval.json` | Fails check 2 — success rate below the manifest's own threshold |
-| `runtime_offline.py` | The SDK with no registry: cache fallback, expiry, tamper rejection |
-| `http_walkthrough.sh` | The same lifecycle over plain HTTP with `curl` and `jq` |
+| `docket-server` | This repo: control plane, API, audit ledger, gate CLI |
+| `docket-sdk` | Client contract — manifest, signed resolve, grants, evidence (no server deps) |
+| `docket-runner` | Runs an agent under a grant; MCP lock, journal, telemetry |
+| `docket-evalkit` | Produces the eval evidence the gate accepts |
 
-`tests/test_examples.py` keeps them honest: a gate rule change fails the suite instead of quietly
-turning the examples into wrong documentation.
+**Nothing is on PyPI yet.** The names `docket-*` are unclaimed and the wheels build and install
+(`uv build --no-sources`), but publication waits on the PyPI trusted-publisher definitions. Until
+then, install from the repo, not from the index. The exact steps, the tag order and the failure modes
+are in [docs/publishing.md](docs/publishing.md).
 
-## Running the service
+The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
+`agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`
+(`agent-registry` stays as an alias).
 
-```bash
-docker compose up -d db
-uv run docket init-db
-
-REGISTRY_API_KEYS='{"pub-1":{"actor":"ci","roles":["publisher"],"tenants":["acme"]},
-                    "rt-1":{"actor":"runtime","roles":["runtime"],"tenants":["acme"]},
-                    "sec-1":{"actor":"sec","roles":["security"],"tenants":["*"]}}' \
-REGISTRY_SIGNING_KEY='change-me-in-production' \
-uv run docket serve --port 8100
-```
-
-Interactive API docs: <http://127.0.0.1:8100/docs>
-
-Or run the whole stack in containers (export `REGISTRY_SIGNING_KEY` and `REGISTRY_API_KEYS` first):
-
-```bash
-docker compose up -d --build   # db + app → http://127.0.0.1:8100/ui
-```
-
-Every endpoint except `/healthz` requires `Authorization: Bearer <key>`. The actor and its roles come
-from the key, never from a client-supplied header.
-
-For an Identity Provider, set `OIDC_ISSUER`, `OIDC_AUDIENCE` and either `OIDC_JWKS_URL` or
-`OIDC_HS256_SECRET`; the `sub`, `roles` and `tenants` claims become the principal. Behind a trusted
-mTLS-terminating proxy, `TRUST_CLIENT_CERT_HEADER=true` accepts
-`X-Client-Cert-Subject/Roles/Tenants` — the proxy must overwrite those headers.
-
-### Endpoints
-
-```
-POST /v1/agents                                register an agent
-POST /v1/agents/{tenant}/{name}/versions       new immutable version
-POST /v1/grants/verify                         verify a grant without the signing key
-GET  /v1/keys                                  grant public keys (JWKS)
-GET  /v1/agents/{tenant}/{name}/versions/{v}/eval   eval evidence + artifact
-POST /v1/agents/{tenant}/{name}/versions/{v}:validate
-POST /v1/agents/{tenant}/{name}/versions/{v}:promote
-POST /v1/agents/{tenant}/{name}/versions/{v}:rollback
-POST /v1/promotions/{id}/approve               second-actor approval (four-eyes)
-POST /v1/agents/{tenant}/{name}/versions/{v}:deprecate
-POST /v1/agents/{tenant}/{name}/versions/{v}:retire
-POST /v1/agents/{tenant}/{name}:retire          retire the whole agent
-GET  /v1/agents/{tenant}/{name}/resolve?env=&region=&routing_key=  signed resolve
-POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
-GET  /v1/agents?tenant=&owner=&stale=&limit=&offset=  inventory (agents + total)
-GET  /v1/audit?object_type=&object_id=         audit trail (cursor + time filters)
-GET  /v1/export/audit?tenant=&since=&until=    compliance export (JSONL)
-GET  /metrics                                  Prometheus text format (security role)
-PUT  /v1/catalogs/tools/{name}?tenant=         register a tool (publisher/security)
-PUT  /v1/catalogs/models/{name}?tenant=        register a model
-PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
-GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + global)
-GET  /v1/catalogs/{tools|models}/{name}/impact which active agents use it
-PUT  /v1/policies/{name}?tenant=               policy-as-code rules (security)
-GET  /v1/policies?tenant=                      active policies
-PUT  /v1/webhooks/{name}?tenant=               lifecycle webhook subscription (security)
-GET  /v1/webhooks?tenant=                      subscriptions (secrets never returned)
-GET  /ui                                       read-only inventory page
-GET  /healthz                                  liveness
-GET  /readyz                                   readiness (database ping)
-```
-
-### Runtime side
-
-```python
-from agent_registry.runtime import AgentRuntime
-
-runtime = AgentRuntime(
-    base_url="http://127.0.0.1:8100",
-    api_key="rt-1",
-    signing_key=os.environ["REGISTRY_SIGNING_KEY"],
-    tenant="acme",
-)
-
-agent = runtime.resolve("claim-triage", env="prod")
-agent.manifest_obj.data_scopes  # what this version may actually reach
-```
-
-If the registry is unreachable, the SDK falls back to the last verified copy on disk — but only until
-its `expires_at` passes. Expired, unsigned or tampered: the agent does not start.
-
-A dependency-free TypeScript client lives in `sdk/typescript/`: it re-hashes the manifest, verifies
-the signature and grant, and rejects identity or audience mismatches. Run its tests with
-`node --experimental-strip-types --test sdk/typescript/test/*.test.ts` (Node 22+).
-
-## The gate — 8 checks
+## The gate — 8 checks, twice
 
 The same gate runs in your CI and again **server-side on promotion**. A client claiming "the gate
-passed" is not trusted.
+passed" is not trusted, because CI is where the manifest came from.
 
 | # | Check | It stops |
 |---|---|---|
@@ -243,7 +171,7 @@ Run it locally, exactly as CI does:
 
 ```bash
 uv run docket gate --manifest examples/claim-triage.manifest.yaml \
-                           --eval-result examples/claim-triage.eval.json
+                   --eval-result examples/claim-triage.eval.json
 ```
 
 ```
@@ -259,11 +187,32 @@ uv run docket gate --manifest examples/claim-triage.manifest.yaml \
 RESULT: PASS
 ```
 
+The same gate is runnable in the other direction: `examples/broken/` ships one manifest per check, so
+its behaviour is something you execute rather than something you trust.
+
+```bash
+bash examples/gate_all.sh     # pass=3 fail=4, each failure names its check
+```
+
+| Example | What it shows |
+|---|---|
+| `claim-triage` | Happy path: three tools, classifier + escalation model, human gate above a threshold |
+| `support-triage` | Second domain: ticket creation, narrower scopes, stricter human gate |
+| `kb-rag` | Retrieval-augmented answering: embeddings, one read-only scope, citation-grounding suite |
+| `broken/unknown-tool` | Fails check 5 — calls a tool nobody registered |
+| `broken/unregistered-model` | Fails check 6 — a shadow model in `model_policy` |
+| `broken/scope-escape` | Fails check 4 — asks for a scope its team may not have |
+| `broken/low-eval.json` | Fails checks 2–3 — success rate below the manifest's own threshold |
+| `runtime_offline.py` | The SDK with no registry: cache fallback, expiry, tamper rejection |
+| `http_walkthrough.sh` | The same lifecycle over plain HTTP with `curl` and `jq` |
+
+`tests/test_examples.py` keeps them honest: a gate rule change fails the suite instead of quietly
+turning the examples into wrong documentation.
+
 ### Policy as code — and CI sees the same rules
 
-The gate is data-driven at the policy layer: rules live in the `policy` table (versioned, hashed,
-tenant-scoped, `*` for global) and are evaluated **on promotion**. CI can evaluate the identical set
-by exporting it:
+Rules live in the `policy` table (versioned, hashed, tenant-scoped, `*` for global) and are evaluated
+**on promotion**. CI can evaluate the identical set by exporting it:
 
 ```bash
 $ uv run docket policy export --out policies.yaml     # from the registry
@@ -272,7 +221,6 @@ exported 1 policy(ies) to policies.yaml
 $ uv run docket gate --manifest examples/claim-triage.manifest.yaml \
                      --eval-result examples/claim-triage.eval.json \
                      --policy policies.yaml
-...
 [PASS] policy           ok (sha256:17ebc2e5…)
 RESULT: PASS
 ```
@@ -299,7 +247,7 @@ Rules: `require_human_gate_for_criticality`, `max_budget_usd_per_task`, `max_lat
 - **No evidence is not a pass.** `min_success_rate` with no eval result fails closed:
   `policy requires success_rate >= 0.9 but no eval result exists`.
 - **The decision remembers its rules.** A promotion row carries `policy_hash` (the combined hash of
-  the active set), and the promote response returns it, so "which policy allowed this?" survives the
+  the active set) and the promote response returns it, so "which policy allowed this?" survives the
   next policy edit.
 - Policy is tenant-scoped and additive: a tenant's rules apply alongside the global ones, and only
   `required_approvals_for_criticality` can raise a requirement, never lower it.
@@ -354,15 +302,39 @@ evidence is complete, self-consistent, bound to the manifest's suite, immutable,
 is required — produced by a holder of the signing key. If you need the gate to be the evaluator, that
 is a different product; see the note in `PLAN.md`.
 
-## Why a refusal, and how long a freeze takes
+## Stopping an agent, and explaining a refusal
 
 Two questions an operator asks after an incident, and both have a machine-readable answer.
+
+**How fast can an agent be stopped?** `:freeze` is append-only and enforced in two places:
+
+```bash
+$ uv run docket freeze denizbank/claim-triage --reason "prompt injection in the wild"
+frozen denizbank/claim-triage · cursor <n> · resolve now returns 423
+$ curl -s localhost:8100/v1/agents/denizbank/claim-triage/resolve -H "Authorization: Bearer ***" | jq -r '.error, .detail.reason'
+agent_frozen
+prompt injection in the wild
+```
+
+- **New runs** stop immediately: `resolve` returns `423` (the credential is fine, the resource is
+  locked), with the reason, who froze it and when. `docket freeze --tenant acme --reason "..."`
+  is the same switch at tenant scope: one event, every agent in it answers `423 tenant_frozen`, and
+  `:unfreeze` at tenant scope never lifts an individual agent's freeze.
+- **Running agents** poll `GET /v1/revocations?since=<cursor>` through the SDK and check the cached
+  answer before **every** model call and every tool call. The bound is the cache TTL — 2 s by default
+  — not the grant lifetime. Measured: `agent-runner/examples/e2e_freeze.py` froze a live run three
+  times and it stopped in **1592, 1589 and 1593 ms**, 200 ms per step. `:unfreeze` is another event on
+  the same cursor, so recovery needs no redeploy.
+- **Fail-closed:** a run that has been going while the registry stayed unreachable for 30 s aborts
+  with `AgentFrozen` rather than assuming it is allowed.
+- The abort is attested: `outcome=aborted`, `error_code=agent_frozen`, and a frozen run is written to
+  the journal as `status=error`, so it can never become an eval case.
 
 **Why was this refused?** Every refusal — schema validation, auth, a gate check, a frozen agent —
 returns a `decision_id` and is stored:
 
 ```bash
-$ curl -s -X POST localhost:8100/v1/agents -H "Authorization: Bearer pub-denizbank" -d '{}' | jq -r .decision_id
+$ curl -s -X POST localhost:8100/v1/agents -H "Authorization: Bearer ***" -d '{}' | jq -r .decision_id
 dec_<12 hex>
 $ uv run docket explain dec_<12 hex>
 2026-12-10T10:02:02Z  422  invalid_request
@@ -375,35 +347,111 @@ $ uv run docket explain dec_<12 hex>
 ```
 
 Ids and cursors differ per run; the fields above are what the commands print. The record carries
-actor, tenant, path, status, code and the field-level detail. `docket explain --last`
-is the "what just failed?" loop; `docket decisions prune --keep-days 90` is the retention knob. It is a
-diagnostic trail, separate from the audit ledger and its Merkle proofs.
+actor, tenant, path, status, code and the field-level detail. `docket explain --last` is the "what
+just failed?" loop; `docket decisions prune --keep-days 90` is the retention knob. It is a diagnostic
+trail, separate from the audit ledger and its Merkle proofs. Both transitions (`agent.freeze`,
+`agent.unfreeze`) are audit events, so they land in the transparency log like any other state change.
 
-**How fast can an agent be stopped?** `:freeze` is append-only and it is enforced in two places:
+## Running the service
 
 ```bash
-$ uv run docket freeze denizbank/claim-triage --reason "prompt injection in the wild"
-frozen denizbank/claim-triage · cursor <n> · resolve now returns 423
-$ curl -s localhost:8100/v1/agents/denizbank/claim-triage/resolve -H "Authorization: Bearer runtime-denizbank" | jq -r '.error, .detail.reason'
-agent_frozen
-prompt injection in the wild
+docker compose up -d db
+uv run docket init-db
+
+REGISTRY_API_KEYS='{"pub-1":{"actor":"ci","roles":["publisher"],"tenants":["acme"]},
+                    "rt-1":{"actor":"runtime","roles":["runtime"],"tenants":["acme"]},
+                    "sec-1":{"actor":"sec","roles":["security"],"tenants":["*"]}}' \
+REGISTRY_SIGNING_KEY='change-me-in-production' \
+uv run docket serve --port 8100
 ```
 
-- **New runs** stop immediately: `resolve` returns `423` (the credential is fine, the resource is
-  locked), with the reason, who froze it and when. `docket freeze --tenant acme --reason "..."` is the
-  same switch at tenant scope: one event, every agent in it answers `423 tenant_frozen`, and
-  `:unfreeze` at tenant scope never lifts an individual agent's freeze.
-- **Running agents** poll `GET /v1/revocations?since=<cursor>` through the SDK and check the cached
-  answer before **every** model call and every tool call. The bound is the cache TTL — 2 s by default —
-  not the grant lifetime. Measured: `agent-runner/examples/e2e_freeze.py` froze a live run three times
-  and it stopped in **1592, 1589 and 1593 ms**, 200 ms per step. `:unfreeze` is another event on the same cursor, so recovery needs no redeploy.
-- **Fail-closed:** a run that has been going while the registry stayed unreachable for 30 s aborts with
-  `AgentFrozen` rather than assuming it is allowed.
-- The abort is attested: `outcome=aborted`, `error_code=agent_frozen`, and a frozen run is written to
-  the journal as `status=error`, so it can never become an eval case.
+Interactive API docs: <http://127.0.0.1:8100/docs>
 
-Both transitions (`agent.freeze`, `agent.unfreeze`) are audit events, so they land in the transparency
-log like any other state change.
+Or run the whole stack in containers (export `REGISTRY_SIGNING_KEY` and `REGISTRY_API_KEYS` first):
+
+```bash
+docker compose up -d --build   # db + app → http://127.0.0.1:8100/ui
+```
+
+Every endpoint except `/healthz` requires `Authorization: Bearer …`. The actor and its roles come
+from the key, never from a client-supplied header.
+
+For an Identity Provider, set `OIDC_ISSUER`, `OIDC_AUDIENCE` and either `OIDC_JWKS_URL` or
+`OIDC_HS256_SECRET`; the `sub`, `roles` and `tenants` claims become the principal. Behind a trusted
+mTLS-terminating proxy, `TRUST_CLIENT_CERT_HEADER=true` accepts
+`X-Client-Cert-Subject/Roles/Tenants` — the proxy must overwrite those headers.
+
+### Endpoints
+
+```
+POST /v1/agents                                register an agent
+POST /v1/agents/{tenant}/{name}/versions       new immutable version
+POST /v1/grants/verify                         verify a grant without the signing key
+GET  /v1/keys                                  grant public keys (JWKS)
+GET  /v1/agents/{tenant}/{name}/versions/{semver}/eval   eval evidence + artifact
+POST /v1/agents/{tenant}/{name}/versions/{semver}:validate
+POST /v1/agents/{tenant}/{name}/versions/{semver}:promote
+POST /v1/agents/{tenant}/{name}/versions/{semver}:rollback
+POST /v1/agents/{tenant}/{name}/versions/{semver}:deprecate
+POST /v1/agents/{tenant}/{name}/versions/{semver}:retire
+POST /v1/agents/{tenant}/{name}/versions/{semver}:block   refuse a bad version outright
+POST /v1/promotions/{promotion_id}/approve     second-actor approval (four-eyes)
+POST /v1/agents/{tenant}/{name}:retire         retire the whole agent
+GET  /v1/agents/{tenant}/{name}/resolve?env=&region=&routing_key=  signed resolve
+POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
+POST /v1/agents/{tenant}/{name}/deployments/{env}/{region}:drain  stop routing to a region
+GET  /v1/agents?tenant=&owner=&stale=&limit=&offset=  inventory (agents + total)
+GET  /v1/audit?object_type=&object_id=         audit trail (cursor + time filters)
+GET  /v1/export/audit?tenant=&since=&until=    compliance export (JSONL)
+GET  /v1/transparency/root                     Merkle root over the audit ledger
+GET  /v1/transparency/proof?audit_id=          inclusion proof for one audit row
+GET  /v1/transparency/consistency?from_size=   prove nothing was removed between two roots
+GET  /metrics                                  Prometheus text format (security role)
+PUT  /v1/catalogs/tools/{name}?tenant=         register a tool (publisher/security)
+PUT  /v1/catalogs/models/{name}?tenant=        register a model
+PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
+GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + global)
+GET  /v1/catalogs/{kind}/{name}/impact         which active agents use it
+PUT  /v1/catalogs/tools/{name}/approval        approve a tool schema hash
+PUT  /v1/policies/{name}?tenant=               policy-as-code rules (security)
+GET  /v1/policies?tenant=                      active policies
+GET  /v1/spend?tenant=&since=&until=           cost per agent and model (security/publisher)
+PUT  /v1/webhooks/{name}?tenant=               lifecycle webhook subscription (security)
+GET  /v1/webhooks?tenant=                      subscriptions (secrets never returned)
+POST /v1/agents/{tenant}/{name}:freeze         stop an agent (423 from then on)
+POST /v1/agents/{tenant}/{name}:unfreeze       lift it
+POST /v1/tenants/{tenant}:freeze               stop every agent in a tenant
+POST /v1/tenants/{tenant}:unfreeze             lift it (agent-level freezes survive)
+GET  /v1/revocations?since=                    freeze events after a cursor
+GET  /v1/frozen                                who is frozen right now
+GET  /v1/decisions/{decision_id}               why a request was refused
+GET  /ui                                       read-only inventory page
+GET  /healthz                                  liveness
+GET  /readyz                                   readiness (database ping)
+```
+
+### Runtime side
+
+```python
+from agent_registry.runtime import AgentRuntime
+
+runtime = AgentRuntime(
+    base_url="http://127.0.0.1:8100",
+    api_key="rt-1",
+    signing_key=os.environ["REGISTRY_SIGNING_KEY"],
+    tenant="acme",
+)
+
+agent = runtime.resolve("claim-triage", env="prod")
+agent.manifest_obj.data_scopes  # what this version may actually reach
+```
+
+If the registry is unreachable, the SDK falls back to the last verified copy on disk — but only until
+its `expires_at` passes. Expired, unsigned or tampered: the agent does not start.
+
+A dependency-free TypeScript client lives in `sdk/typescript/`: it re-hashes the manifest, verifies
+the signature and grant, and rejects identity or audience mismatches. Run its tests with
+`node --experimental-strip-types --test sdk/typescript/test/*.test.ts` (Node 22+).
 
 ### `docket doctor` — what breaks before it breaks
 
@@ -484,17 +532,21 @@ Missing annotations, a resolve failure, or a version/hash mismatch deny the pod.
 `ops/k8s/helm/agent-registry` deploys the registry, the webhook and the webhook configuration;
 enable enforcement per namespace with the `agent-registry.io/enforce=true` label.
 
-## Why not just X?
+## Evidence: every claim, and the command that produces it
 
-| Instead of | Because it does not |
+This page is written to be checked, not believed:
+
+| Claim | Command |
 |---|---|
-| **MLflow model registry** | Model metrics and artifacts, but no agent identity, tool scope, permission sets or retirement semantics |
-| **Kubernetes ConfigMap** | Config distribution without an eval gate, signature or audit trail; anyone with write access ships anything |
-| **A wiki page or spreadsheet** | A list does not bind the runtime — nothing stops a process from running an unlisted version |
-| **Prompt/observability tools** | They record what happened, they do not decide what may run |
-
-The registry borrows proven parts instead of inventing them: Postgres for state, object storage for
-eval artifacts, cosign for signatures, Prometheus for metrics.
+| The runtime refuses a tampered manifest | `uv run python examples/demo.py` (step 6) |
+| Each gate check fails for the reason it names | `bash examples/gate_all.sh` |
+| Policy changes the outcome of an unchanged manifest | `uv run docket gate --policy …` (`strict` vs `permissive`) |
+| A freeze reaches a running agent in ~1.6 s | `python agent-runner/examples/e2e_freeze.py` |
+| A refusal can be explained field by field | `uv run docket explain <decision_id>` |
+| Cost is reported per agent and model | `uv run docket cost --tenant …` |
+| The install is healthy before it is used | `uv run docket doctor` |
+| Audit events cannot be edited or deleted | `tests/test_audit.py` (trigger rejects `UPDATE`/`DELETE`) |
+| Two simultaneous promotions leave one active version | `tests/test_concurrency.py` |
 
 ## Design decisions
 
@@ -510,12 +562,27 @@ eval artifacts, cosign for signatures, Prometheus for metrics.
   body in an artifact store; reading it back re-verifies the hash, so evidence cannot drift.
 - **Regression is a gate, not a dashboard.** A new version may not drop more than
   `EVAL_MAX_REGRESSION` (default 0.02) below the active version's success rate.
-- **Refusing is a feature.** Every unknown tool, unregistered model or missing owner fails closed.
+- **Refusing is a feature.** Every unknown tool, unregistered model or missing owner fails closed —
+  and every refusal is retrievable, instead of living in a log line.
+
+## Limits — what this does not do
+
+- **It does not stop a process that ignores the SDK.** The registry is authoritative for processes
+  that ask. A host that never asks is a network-policy problem; see
+  [docs/threat-model.md](docs/threat-model.md).
+- **It does not evaluate models.** `docket-evalkit` produces evidence; the registry checks that it is
+  complete, consistent, bound to the suite and, if required, signed — not that it reflects reality.
+- **It is not a gateway.** No per-call authorisation, no tool-call rate limiting, no DLP. It composes
+  with the gateway you already run.
+- **It is not multi-region.** Region failover exists (`REGION_FAILOVER`, `?region=`), but the database
+  is a single writer. Read replicas and a failover runbook are not in this repo.
+- **Freeze latency is bounded by the SDK cache TTL** (2 s default). Lower it and you poll more; raise
+  it and the stop window grows. That trade-off is explicit, not hidden.
 
 ## Tests
 
 ```bash
-uv run pytest                                   # 365 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 408 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -526,7 +593,7 @@ truncates all tables — pointing the suite at the demo database would erase it.
 to run against a name that does not end in `_test`, and `REGISTRY_TEST_DATABASE_URL` overrides the
 target (same rule applies). The demo/e2e database is never touched.
 
-365 tests pass, 6 skip, 93% line coverage, CI green on every push. Deliberately not split by marker:
+Deliberately not split by marker:
 
 - **Pure unit** — `manifest`, `signing`, `signers`, `states`, `gate`, `artifacts` with a fake S3 client.
 - **Integration** — everything else against a real Postgres, schema applied per session, tables
@@ -546,13 +613,15 @@ src/agent_registry/
   signing.py    HMAC-SHA256 sign/verify; kid-aware key rotation
   signers.py    signing backends: HMAC, Cosign (Sigstore bundle)
   store/        Postgres access (agents · versions · deployments · promotions ·
-                audit · catalogs · policies · webhooks · metrics)
-  service/      lifecycle rules, gate re-check, signed resolve, policies, webhooks
+                audit · catalogs · policies · webhooks · metrics · decisions · freeze)
+  service/      lifecycle rules, gate re-check, signed resolve, policies, freeze, spend
   api/          FastAPI routers (core · runtime · governance · ops) + deps/schemas
   runtime.py    client SDK: verify locally, grant, TTL cache, offline fallback
   grants.py     scope-bound short-lived grants + require_scopes
   admission.py  Kubernetes validating webhook (agent pod → registry)
   policy.py     policy-as-code evaluation
+  decisions.py  refusal records (decision_id) and their retrieval
+  doctor.py     config, schema and state checks
   crypto.py     webhook secret encryption (Fernet)
   middleware.py body size limit + in-process rate limiting
   observability.py request id, JSON access log, optional OpenTelemetry
@@ -561,8 +630,8 @@ src/agent_registry/
   eval_result.py     eval evidence: required fields, consistency
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
-  cli.py        serve, init-db, gate, agents, report, gc-artifacts, webhooks, archive
-tests/          308 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+  cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
+tests/          408 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result
@@ -576,10 +645,18 @@ welcome — especially about where a registry should *refuse* to be helpful.
 
 ## Further reading
 
-- [The three contracts](docs/article-three-contracts.md) — why each contract exists and what it stops
-- [agent-runner](https://github.com/ilkerhalil/agent-runner) — the runtime side: resolves this registry's
-  signed manifest, dispatches only approved tools (MCP schema hashes included), meters the budget and
-  attests each run
+- [Why a registry? The argument behind docket](docs/why-docket.md) — the five answers that do not
+  hold, what must be true instead, what adoption costs, when not to use it, and how you would know it
+  failed
+- [Adopting docket without stopping the team](docs/adoption.md) — four stages, each with an exit
+  criterion and a rollback
+- [The three contracts](docs/article-three-contracts.md) — the long-form essay: why each contract
+  exists, the mistakes made building them, and what each one stops
+- [Threat model](docs/threat-model.md) — what the signatures do and do not protect against
+- [Operations](docs/operations.md) — backups, upgrades, migration discipline
+- [agent-runner](https://github.com/ilkerhalil/agent-runner) — the runtime side: resolves this
+  registry's signed manifest, dispatches only approved tools (MCP schema hashes included), meters the
+  budget, stops on freeze, and attests each run
 
 ## License
 

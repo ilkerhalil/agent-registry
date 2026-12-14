@@ -1,0 +1,161 @@
+# Operations
+
+Running docket in production: upgrades, backups, retention, the things that break at 03:00, and the
+command that fixes each. Nothing here is aspirational — every command exists in the CLI shipped by
+this repository.
+
+## The shape of a deployment
+
+```
+ingress ──► docket serve (1..N, stateless) ──► Postgres 16 (single writer)
+                    │
+                    └──► artifact store (filesystem or S3) for eval evidence
+```
+
+The service is stateless: no local disk state, no in-process cache worth losing. Scaling it is
+replicas; scaling the database is not covered here, because the audit ledger assumes one writer.
+
+## Migrations
+
+`docket init-db` applies every file in `sql/` in name order and records the sha256 of each in the
+`schema_migration` ledger. Two consequences worth knowing:
+
+- **An edited migration file is refused, not re-applied.** The checksum will not match the ledger and
+  `init-db` fails loudly. This is why migrations are append-only: `019_*.sql`, never a change to
+  `017_*.sql`.
+- **`docket doctor` tells you if a migration never ran** before a deploy, instead of a 500 at the first
+  request.
+
+Upgrade order, when a release touches more than one package:
+
+1. `docket-server` (schema first — new columns are additive, old clients keep working)
+2. `docket-sdk` in the runtimes
+3. `docket-runner` / `docket-evalkit`
+
+Rolling back one minor version behind is supported by additive migrations. Rolling back *across* a
+destructive migration is not — avoid destructive migrations, or take a dump first.
+
+```bash
+pg_dump "$DATABASE_URL" -Fc -f docket-$(date -u +%Y%m%dT%H%M).dump
+uv run docket init-db
+uv run docket doctor
+```
+
+## Backups
+
+The database is the whole system; the artifact store holds the eval bodies their hashes point at.
+
+- **Postgres:** `pg_dump -Fc` nightly plus WAL archiving if you want point-in-time recovery. Test a
+  restore into a scratch database monthly — an untested dump is a rumour.
+- **Artifacts:** versioned bucket with object lock if your provider offers it. Losing an artifact makes
+  the corresponding eval evidence unreadable, which makes a past promotion unexplainable.
+- **Keys:** the signing key is not in the backup on purpose. Losing it means re-signing resolves, not
+  restoring from a dump. Keep it in the secret manager, with a documented rotation.
+
+## Retention
+
+Three different kinds of data, three different rules:
+
+| Data | Growth | Command |
+|---|---|---|
+| `audit_event` | Every state change, forever, append-only | `docket archive-audit --before <ts> --out audit.jsonl` → ship it; deleting rows is your compliance decision, not the tool's |
+| `decision` (refusals) | Every 4xx, diagnostic only | `docket decisions prune --keep-days 90` |
+| Eval artifacts | One per validation | `docket gc-artifacts` — removes bodies no version refers to |
+
+`decision` records are deliberately prunable: they answer "why was this refused" for the last weeks,
+not for a compliance window. The audit ledger is the opposite: it is the record you keep.
+
+Webhook outbox rows are delivered and marked; `docket deliver-webhooks` is safe to run from cron and
+retries with backoff. `docket expire-approvals` rejects pending promotions whose approval window
+passed — run it before you look at `docket report`, or the report will look healthier than reality.
+
+## What to alert on
+
+The metrics endpoint (`GET /metrics`, security role) exposes request counts, latencies and the state
+counts the gates use. The four alerts worth paging on:
+
+1. **`resolve` failing.** It sits in every agent's start-up path. A sustained 5xx means agents are
+   starting from cache and will start failing when the cache expires.
+2. **Stale active deployments.** A version active in prod whose promotion is older than the last three
+   manifest changes: the registry is being read, not obeyed.
+3. **Freeze not enforced.** `agent_frozen` decisions with no corresponding 423s in the runtime logs.
+4. **Audit export lag.** If the JSONL archive has not advanced in 24 h, the transparency chain exists
+   only on one host.
+
+`docket report` prints the same counters as JSON for a scheduler to check:
+
+```bash
+$ uv run docket report | jq '{agents, versions, deployments, stale_active, blocked}'
+{
+  "agents": 2,
+  "versions": {"draft": 1, "active": 2, "deprecated": 6},
+  "deployments": {"prod": 2},
+  "stale_active": 0,
+  "blocked": 0
+}
+```
+
+## Emergency procedures
+
+**Stop one agent now** (new runs refuse immediately, running ones stop within the cache TTL):
+
+```bash
+uv run docket freeze acme/claim-triage --reason "prompt injection in the wild"
+uv run docket frozen                       # confirm, with scope and reason
+curl -s "$REG/v1/agents/acme/claim-triage/resolve" -H "Authorization: Bearer $RT" | jq -r .error
+# agent_frozen
+uv run docket unfreeze acme/claim-triage
+```
+
+**Stop a whole tenant** — same switch, one event, `423 tenant_frozen` for every agent in it:
+
+```bash
+uv run docket freeze --tenant acme --reason "credential leak"
+uv run docket unfreeze --tenant acme       # lifting this does not lift an agent-level freeze
+```
+
+**A version is bad in production.** Promote the previous one; do not edit anything:
+
+```bash
+curl -s -X POST "$REG/v1/agents/acme/claim-triage/versions/2.3.0:rollback" \
+  -H "Authorization: Bearer $PUB" -H 'content-type: application/json' -d '{"env":"prod"}' | jq .
+```
+
+The rollback is a promotion: it re-runs the gate, writes a deployment row and an audit event. If the
+old version no longer passes (a catalog changed), the rollback is refused — which is the system
+telling you the situation is worse than "deploy the old one".
+
+**A key leaked.** Add a new kid, make it active, keep the old one only for verification, then remove
+it after the longest manifest lifetime has passed:
+
+```bash
+REGISTRY_SIGNING_KEYS='{"k1":"old-secret","k2":"new-secret"}' \
+REGISTRY_SIGNING_KEY_ID=k2 uv run docket serve
+```
+
+Every runtime must be restarted to pick up the new configuration; the old signatures keep verifying
+in the meantime because verification uses the whole key map.
+
+## Routine maintenance (a cron file, not a runbook)
+
+```cron
+*/5  * * * *  docket deliver-webhooks
+0    * * * *  docket expire-approvals
+30   3 * * *  docket archive-audit --before "$(date -u -d yesterday +\%FT\%TZ)" --out /backups/audit-$(date -u +\%F).jsonl
+0    4 * * *  docket gc-artifacts
+0    5 * * *  docket decisions prune --keep-days 90
+0    6 * * *  pg_dump "$DATABASE_URL" -Fc -f /backups/docket-$(date +\%F).dump
+15   6 * * *  docket doctor || notify-oncall
+```
+
+`docket doctor` in cron is the cheapest early warning you will get: it fails on a missing signing key,
+an unapplied migration, an expired pending approval or a freeze somebody forgot about.
+
+## Runbooks that should exist but are not code
+
+- **Registry down for more than the manifest TTL.** Agents stop starting. Decide the fallback *before*
+  this happens: either a longer TTL for critical agents, or a documented decision to stop.
+- **Database restore.** Restoring loses the audit events written after the dump; the export archive is
+  the record that survives.
+- **Post-incident export.** `GET /v1/export/audit?tenant=&since=&until=` gives JSONL for exactly the
+  window; attach it to the incident, not to a dashboard screenshot.
