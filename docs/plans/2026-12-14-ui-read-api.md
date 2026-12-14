@@ -281,9 +281,12 @@ ruff format inside a Markdown code block, and the openapi snapshot (Task 1).
 
 ## Definition of done
 
-- [ ] `uv run pytest -p no:warnings` → 418 passed, 6 skipped
-- [ ] `ruff check`, `ruff format --check`, `mypy src/agent_registry` clean
-- [ ] `dist/*.whl` contains `agent_registry/web/{index.html,app.js,style.css}`
-- [ ] README has the UI section, the four read endpoints, and working image links
-- [ ] Three commits pushed; CI `success`
-- [ ] `/ui` driven once from the committed tree: agent detail, freeze, unfreeze, refusals
+- [x] `uv run pytest -p no:warnings` → **417 passed, 6 skipped** (408 + 7 `test_inspect` + 5 `test_ui`;
+      the three old shell tests were replaced, not added to, so the plan's estimate of 418 was one high)
+- [x] `ruff check`, `ruff format --check`, `mypy src/agent_registry` clean (62 source files)
+- [x] `dist/*.whl` contains `agent_registry/web/{index.html,app.js,style.css}` — checked by unzipping the
+      wheel and importing `agent_registry.web` from the extracted tree, not just by listing the archive
+- [x] README has the UI section, the four read endpoints, and working image links
+- [x] Three commits pushed (`d02b03a` api, `55c4fc9` ui, `3043a11` docs); CI `success`
+- [x] `/ui` driven once from the committed tree: overview → agent detail → freeze → frozen page →
+      unfreeze → refusals (12 rows)
