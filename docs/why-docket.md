@@ -72,6 +72,40 @@ Four properties, each of which sounds obvious until you try to satisfy it cheapl
 A registry is the smallest service that satisfies all four. Not a bigger wiki (fails 3 and 4), not a
 policy engine alone (has nothing to bind identity to), not a gateway (acts after the fact 4 covers).
 
+## The three contracts, and the test that proves each
+
+The argument above says what must be true. These are the three mechanisms that make it true, in the
+order a bad change would hit them:
+
+**1. The manifest is immutable.** An agent is one file: what it does, which tools it may call, which
+data scopes it may reach, which team owns it, how it is evaluated, where a human must intervene. The
+registry never updates it — a change is a new row with a new `manifest_hash` over canonical JSON, and a
+Postgres trigger (`agent_version_manifest_immutable`) rejects any `UPDATE` touching `manifest_json`.
+There is no "someone edited the config at 2am"; there is "a new version exists, here is its hash".
+Rollback is not an edit either: it is promoting an older version, which writes an audit event like
+everything else. *Proved by:* `tests/test_manifest.py`, `tests/test_schema_guards.py` (the trigger).
+
+**2. The runtime verifies instead of trusting.** The signature covers `manifest_hash`, so the client
+recomputes that hash from the manifest it actually received and only then checks the signature over it
+— verifying the signature against a hash handed to you proves nothing. Expired copies are refused; a
+manifest for another tenant or environment is refused; when the registry is unreachable the last
+verified copy is used only until `expires_at`. *Proved by:* `examples/demo.py` step 6 (a manifest whose
+scopes were edited after signing is rejected) and `examples/runtime_offline.py`.
+
+**3. The audit trail cannot be rewritten.** Every register, version, validate, promote, freeze,
+deprecate and retire writes an `audit_event` row; triggers reject `UPDATE` and `DELETE`. A correction
+has to be a new event. The entries are chained into a Merkle tree, so a third party can check that a
+row is inside the root the registry published (`GET /v1/transparency/proof`), and that nothing vanished
+between two roots (`/consistency`). *Proved by:* `tests/test_schema_guards.py`, `tests/test_audit_pagination.py`,
+`tests/test_transparency.py`.
+
+And once between them: **the gate runs twice** — in your CI and again server-side at promotion —
+because the first run happened on a machine you do not control. A caller saying "the gate passed" is
+not evidence.
+
+The costs of getting these wrong, and the cases where each cheaper version failed, are in
+[building-it.md](building-it.md). That page is the reason to trust this one.
+
 ## Why not just extend something we already run?
 
 | Candidate | What it genuinely gives you | Where it stops |
@@ -137,7 +171,7 @@ doing its job, in order of how quickly they appear:
 
 - [README](../README.md) — what it is, how to run it, and the measured evidence.
 - [adoption.md](adoption.md) — a staged rollout: inventory first, gate second, enforcement third.
-- [article-three-contracts.md](article-three-contracts.md) — the long-form essay on the three
-  contracts and the mistakes made building them.
+- [building-it.md](building-it.md) — what it took to make the contracts hold: the failure cases each
+  one was built against, and what is still missing.
 - [threat-model.md](threat-model.md) — what the signatures do and do not protect against.
 - [operations.md](operations.md) — running it: backups, upgrades, migration discipline.

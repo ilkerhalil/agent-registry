@@ -45,6 +45,9 @@ Three contracts, each enforced somewhere the application cannot argue with:
 | **Runtime** | Runs only what the registry resolved | Verifies the signature, re-hashes the manifest locally, refuses expired manifests, stops when the cache TTL runs out |
 | **Audit** | Who promoted what, when | Postgres trigger rejects `UPDATE` and `DELETE` on `audit_event` |
 
+Each contract has a test that fails if the enforcement is removed, and each was built against a
+specific failure: [what it took to make them hold](docs/building-it.md).
+
 ```
    manifest.yaml ──► CI gate (8 checks) ──► registry ──► promote (gate re-runs server-side)
    in your repo                             │  immutable versions, deployments, audit
@@ -650,8 +653,9 @@ welcome — especially about where a registry should *refuse* to be helpful.
   failed
 - [Adopting docket without stopping the team](docs/adoption.md) — four stages, each with an exit
   criterion and a rollback
-- [The three contracts](docs/article-three-contracts.md) — the long-form essay: why each contract
-  exists, the mistakes made building them, and what each one stops
+- [What it took to make the contracts hold](docs/building-it.md) — the failure cases each contract was
+  built against: signature verification without re-hashing, a `success_rate` with no exam paper, an
+  editable audit table, a gate that only ran in CI
 - [Threat model](docs/threat-model.md) — what the signatures do and do not protect against
 - [Operations](docs/operations.md) — backups, upgrades, migration discipline
 - [agent-runner](https://github.com/ilkerhalil/agent-runner) — the runtime side: resolves this
