@@ -108,6 +108,10 @@ agent = runtime.resolve("claim-triage", env="prod")
 
 3. Enforce the gate on pull requests (remove `continue-on-error`).
 
+4. Check it from the operator's side: open `/ui`, pick the agent, and confirm the version shown as
+   active is the one you just promoted and that its promotion carries the approver you expect. If the
+   page and the pipeline disagree, the page is right — it reads the registry, not the pipeline.
+
 Exit criterion: `docket report` shows `"stale_active": 0` and every active deployment points at a
 version whose `promoted_at` is after its manifest change.
 

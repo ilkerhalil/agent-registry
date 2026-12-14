@@ -377,7 +377,8 @@ docker compose up -d --build   # db + app → http://127.0.0.1:8100/ui
 ```
 
 Every endpoint except `/healthz` requires `Authorization: Bearer …`. The actor and its roles come
-from the key, never from a client-supplied header.
+from the key, never from a client-supplied header. The page at `/ui` is the one exception: it is a
+static shell, and the calls it makes carry your key.
 
 For an Identity Provider, set `OIDC_ISSUER`, `OIDC_AUDIENCE` and either `OIDC_JWKS_URL` or
 `OIDC_HS256_SECRET`; the `sub`, `roles` and `tenants` claims become the principal. Behind a trusted
@@ -404,6 +405,10 @@ GET  /v1/agents/{tenant}/{name}/resolve?env=&region=&routing_key=  signed resolv
 POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
 POST /v1/agents/{tenant}/{name}/deployments/{env}/{region}:drain  stop routing to a region
 GET  /v1/agents?tenant=&owner=&stale=&limit=&offset=  inventory (agents + total)
+GET  /v1/agents/{tenant}/{name}                one agent: active version, scopes, freeze state
+GET  /v1/agents/{tenant}/{name}/versions       versions, states, eval evidence
+GET  /v1/agents/{tenant}/{name}/deployments    env/region → version, status
+GET  /v1/agents/{tenant}/{name}/promotions     who asked, who approved, under which policy
 GET  /v1/audit?object_type=&object_id=         audit trail (cursor + time filters)
 GET  /v1/export/audit?tenant=&since=&until=    compliance export (JSONL)
 GET  /v1/transparency/root                     Merkle root over the audit ledger
@@ -428,10 +433,39 @@ POST /v1/tenants/{tenant}:unfreeze             lift it (agent-level freezes surv
 GET  /v1/revocations?since=                    freeze events after a cursor
 GET  /v1/frozen                                who is frozen right now
 GET  /v1/decisions/{decision_id}               why a request was refused
-GET  /ui                                       read-only inventory page
+GET  /ui                                       the page: the four questions, one screen each
 GET  /healthz                                  liveness
 GET  /readyz                                   readiness (database ping)
 ```
+
+### The UI — the four questions, on one page
+
+`/ui` is a static page served by this same process: no build step, no dependency, no data of its own.
+It calls the API with the key you paste, keeps that key in the tab's session storage, and renders
+nothing it cannot read with that key's roles.
+
+![Overview: agents, freeze state, spend, refusals](docs/screenshots/overview.png)
+
+| Screen | The question it answers |
+|---|---|
+| Overview | what exists in this tenant, what is live, what is frozen, what it costs |
+| Agent detail | which version is active, what it may reach, what changed, who approved it |
+| Frozen | what is stopped right now, why, and by whom — with the switch to lift it |
+| Refusals | why a request was refused, field by field, from the stored decision record |
+| Audit | what happened, in order, from the append-only ledger |
+| Spend | cost per agent and per model, from the run attestations |
+
+![Agent detail: active version, scopes, versions, deployments, promotions](docs/screenshots/agent.png)
+
+Read-only by design, with one exception: **freeze and unfreeze**, because during an incident the switch
+belongs where the operator already is. That action needs a `security` key, and its reason is stored and
+audited like any other freeze. Every refusal — including an attempt from the wrong role — lands in the
+Refusals screen with its `decision_id`, so "the button did nothing" has an answer.
+
+Roles, unchanged from the API: a `publisher` key reads agents, frozen state, refusals and spend; audit
+needs `security`. The page itself needs no key to load; only its calls do.
+
+![Refusals: every 4xx with its decision id and detail](docs/screenshots/refusals.png)
 
 ### Runtime side
 
