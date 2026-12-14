@@ -88,8 +88,12 @@ curl -s -X POST localhost:8100/v1/agents/acme/claim-triage/versions/2.3.1:promot
 2. Point the runtime at the registry. In the agent process:
 
 ```python
-runtime = AgentRuntime(base_url="http://registry:8100", api_key=os.environ["RT_KEY"],
-                       signing_key=os.environ["REGISTRY_SIGNING_KEY"], tenant="acme")
+runtime = AgentRuntime(
+    base_url="http://registry:8100",
+    api_key=os.environ["RT_KEY"],
+    signing_key=os.environ["REGISTRY_SIGNING_KEY"],
+    tenant="acme",
+)
 agent = runtime.resolve("claim-triage", env="prod")
 ```
 
