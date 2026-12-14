@@ -41,6 +41,24 @@ def insert_promotion(
         return cur.fetchone()
 
 
+def list_promotions(agent_id: int, limit: int = 50) -> list[dict]:
+    """Terfi geçmişi: kim istedi, kim onayladı, hangi politika altında."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT p.id, p.env, p.region, p.decision, p.approver, p.requested_by,
+                      p.decided_at, p.expires_at, p.policy_hash, v.semver,
+                      (SELECT count(*) FROM promotion_approval pa
+                        WHERE pa.promotion_id = p.id) AS approvals
+                 FROM promotion p
+                 JOIN agent_version v ON v.id = p.to_version
+                WHERE v.agent_id = %s
+                ORDER BY p.id DESC
+                LIMIT %s""",
+            (agent_id, limit),
+        )
+        return cur.fetchall()
+
+
 def get_promotion_context(promotion_id: int) -> dict | None:
     """Pending terfi için kilitli bağlam: tenant, ajan, sürüm, ortam."""
     with connection() as conn, conn.cursor() as cur:

@@ -44,6 +44,7 @@ from .deployments import (
     get_deployment,
     insert_attestation,
     insert_deployment,
+    list_deployments,
     set_deployment_status,
     stop_canary_deployments,
     stop_deployments,
@@ -70,6 +71,7 @@ from .promotions import (
     get_promotion_context,
     insert_approval,
     insert_promotion,
+    list_promotions,
     set_promotion_decision,
 )
 from .spend import spend_rows, spend_total
@@ -128,8 +130,10 @@ __all__ = [
     "insert_audit",
     "insert_dependencies",
     "insert_deployment",
+    "list_deployments",
     "insert_policy",
     "insert_promotion",
+    "list_promotions",
     "insert_version",
     "list_agents",
     "list_models",

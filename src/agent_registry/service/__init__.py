@@ -12,6 +12,12 @@ from .freeze import (
     unfreeze,
     unfreeze_tenant,
 )
+from .inspect import (
+    agent_deployments,
+    agent_detail,
+    agent_promotions,
+    agent_versions,
+)
 from .lifecycle import (
     approve_promotion,
     promote_version,
@@ -41,6 +47,10 @@ __all__ = [
     "approve_promotion",
     "attest",
     "drain",
+    "agent_deployments",
+    "agent_detail",
+    "agent_promotions",
+    "agent_versions",
     "freeze",
     "freeze_tenant",
     "frozen_agents",

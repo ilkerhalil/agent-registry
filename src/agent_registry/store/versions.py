@@ -49,7 +49,7 @@ def list_versions(agent_id: int) -> list[dict]:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             """SELECT id, semver, state, manifest_json, manifest_hash, eval_result,
-                      eval_suite, eval_artifact
+                      eval_suite, eval_artifact, created_at, git_commit
                  FROM agent_version
                 WHERE agent_id = %s
                 ORDER BY created_at, id""",

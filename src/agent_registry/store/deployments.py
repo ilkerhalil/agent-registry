@@ -147,6 +147,21 @@ def insert_attestation(
         return cur.fetchone()
 
 
+def list_deployments(agent_id: int) -> list[dict]:
+    """Ajanın bütün ortam/bölge dağıtımları — UI'ın "şu an nerede ne var" sorusu."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT d.env, d.region, d.status, d.deployed_by, d.deployed_at,
+                      v.semver, v.id AS version_id
+                 FROM deployment d
+                 JOIN agent_version v ON v.id = d.version_id
+                WHERE d.agent_id = %s
+                ORDER BY d.env, d.region, d.deployed_at DESC""",
+            (agent_id,),
+        )
+        return cur.fetchall()
+
+
 def get_deployment(agent_id: int, env: str, region: str = "default") -> dict | None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(

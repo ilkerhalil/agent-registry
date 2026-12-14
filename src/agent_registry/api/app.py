@@ -18,6 +18,7 @@ from .routes_core import router as core_router
 from .routes_decisions import router as decisions_router
 from .routes_freeze import router as freeze_router
 from .routes_governance import router as governance_router
+from .routes_inspect import router as inspect_router
 from .routes_ops import router as ops_router
 from .routes_runtime import router as runtime_router
 
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
     app.include_router(governance_router)
     app.include_router(ops_router)
     app.include_router(decisions_router)
+    app.include_router(inspect_router)
     app.include_router(freeze_router)
 
     @app.exception_handler(IntegrityError)
