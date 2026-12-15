@@ -1,8 +1,14 @@
 import json
 import os
+import socket
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from tests.dbtest import test_database_url
@@ -29,6 +35,11 @@ API_KEYS = {
     },
     "sec-global": {"actor": "security-bot", "roles": ["security"], "tenants": ["*"]},
 }
+
+# `tests/e2e/` iki depoyu birden ister (registry + docket_runner): varsayılan koşuda
+# toplanmaz, ayrı bir CI işi DOCKET_RUNNER_E2E=1 ile çalıştırır. Sayı böylece
+# "473 test" olarak durur; dikişin kanıtı kendi işinde durur.
+collect_ignore_glob = [] if os.environ.get("DOCKET_RUNNER_E2E") else ["e2e/*"]
 
 PUBLISHER = {"Authorization": "Bearer pub-denizbank"}
 RUNTIME = {"Authorization": "Bearer runtime-denizbank"}
@@ -143,3 +154,35 @@ def runtime_client():
 @pytest.fixture
 def security_client():
     return TestClient(app, headers=SECURITY)
+
+
+# Gerçek soket: iki ayrı test dosyası (in-process API testleri ve iki depo arası
+# dikiş testi) aynı sunucuya ihtiyaç duyuyor, o yüzden burada duruyor.
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@pytest.fixture(scope="module")
+def live_server():
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(200):
+        try:
+            with urllib.request.urlopen(f"{base}/healthz", timeout=0.5) as resp:
+                if resp.status == 200:
+                    break
+        except (urllib.error.URLError, TimeoutError):
+            time.sleep(0.05)
+    else:
+        server.should_exit = True
+        raise RuntimeError("uvicorn başlamadı")
+
+    yield base
+    server.should_exit = True
+    thread.join(timeout=5)

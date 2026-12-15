@@ -6,50 +6,15 @@ Diğer testler in-process TestClient kullanıyor; bu dosya ağ üzerinden giden 
 
 from __future__ import annotations
 
-import socket
-import threading
-import time
 import urllib.error
 import urllib.request
 
 import pytest
-import uvicorn
 
-from agent_registry.api import app
 from agent_registry.config import get_settings
 from agent_registry.runtime import AgentRuntime, ResolutionError
 
-from .conftest import EVAL, MANIFEST, PUBLISHER
-
-
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-@pytest.fixture(scope="module")
-def live_server():
-    port = _free_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-
-    base = f"http://127.0.0.1:{port}"
-    for _ in range(200):
-        try:
-            with urllib.request.urlopen(f"{base}/healthz", timeout=0.5) as resp:
-                if resp.status == 200:
-                    break
-        except (urllib.error.URLError, TimeoutError):
-            time.sleep(0.05)
-    else:
-        server.should_exit = True
-        raise RuntimeError("uvicorn başlamadı")
-
-    yield base
-    server.should_exit = True
-    thread.join(timeout=5)
+from .conftest import EVAL, MANIFEST, PUBLISHER, _free_port
 
 
 def _seed(base: str) -> None:

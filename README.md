@@ -579,6 +579,12 @@ POST /v1/catalogs/tools/policy_lookup/observations
 
 ![Catalogs: the approved schema, what a runtime saw, and the drift badge](docs/screenshots/ui-catalogs.png)
 
+`docket-runner mcp-lock --registry <url>` sends those observations on every lock — before it decides,
+so a drifted schema reaches the ledger even when the lock write is refused (`--no-report` keeps a run
+offline). The two sides live in different repositories and each was green against its own fake; the seam
+is covered by `tests/e2e/test_runner_registry.py`, which runs the real CLI against a real registry and a
+real stdio MCP server, and by a separate CI job.
+
 When the reported hash differs from the approved one the response says `drifted`, an audit event
 (`tool.schema_drift`) records both hashes and fires any webhook subscribed to it, and the tool list
 carries `drift: true` so the UI can show it without a second round-trip. Matching observations are
