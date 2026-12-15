@@ -1,15 +1,20 @@
 # Publishing docket to PyPI
 
-Four distributions, one order. The three libraries are on the index at `0.1.1` (0.1.1 was metadata only: project links,
-classifiers, changelog); `docket-server` is
-deliberately not (it needs a database and a signing key, so it ships as an image, not a wheel).
+Four distributions, one order. All four are on the index: the three libraries at `0.1.1` (metadata
+only: project links, classifiers, changelog) and `docket-server` at `0.2.1`.
+
+The server was the last one out, and not by choice. Its wheel carried no `sql/` and no `catalogs/`,
+so `docket init-db` failed for anyone who installed instead of cloning; `force-include` puts both
+inside `agent_registry` and the code prefers the repo layout when it is there. The image is still the
+recommended deployment — a wheel cannot carry a database or a signing key — but the wheel is now a
+working install path, not a stub.
 
 | Distribution | Repository | Import | CLI | Version |
 |---|---|---|---|---|
 | `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.1.1 |
 | `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.1 |
 | `docket-evalkit` | `evalkit` | `docket_evalkit` | `docket-evalkit` | 0.1.1 |
-| `docket-server` | `agent-registry` | `agent_registry` | `docket` | 0.2.0 |
+| `docket-server` | `agent-registry` | `agent_registry` | `docket` | 0.2.1 |
 
 The repositories keep their original names; only the distributions are `docket-*`. PyPI normalises
 `-` and `_`, so `docket-sdk` and `docket_sdk` are the same project.

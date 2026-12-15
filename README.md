@@ -174,16 +174,20 @@ Four packages, one contract:
 | `docket-runner` | Runs an agent under a grant; MCP lock, journal, telemetry |
 | `docket-evalkit` | Produces the eval evidence the gate accepts |
 
-Three of the four are on PyPI. `docket-server` is not: it needs a database and a signing key, and you
-run it from the image or the repo, not from the index.
+All four are on PyPI. `docket-server` arrived last because its wheel was missing the schema and the
+catalogs: `docket init-db` would have failed for anyone who installed instead of cloning. The wheel
+carries both now, so the index is a real install path, not a stub.
 
 ```
 pip install docket-sdk        # the client contract (import docket)
 pip install docket-runner     # run an agent under a grant
 pip install docket-evalkit    # produce the eval evidence the gate accepts
+pip install docket-server     # the control plane (docket init-db && docket serve)
 ```
 
-Verified from a clean virtualenv, `0.1.1` for all three, each with five links on its index page. The tag order, the trusted-publisher setup
+Verified from a clean virtualenv: `0.1.1` for the three libraries, `0.2.1` for the server, each with
+five links on its index page; the server install runs `init-db`, `doctor` and `serve` against a
+scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
 The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
@@ -680,7 +684,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 422 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 423 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -729,7 +733,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          422 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          423 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result
