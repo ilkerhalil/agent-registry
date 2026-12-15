@@ -12,6 +12,7 @@ def test_ui_serves_the_page(client):
     assert "text/html" in response.headers["content-type"]
     assert "Connect to a registry" in response.text
     assert "/ui/app.js" in response.text
+    assert "/ui/merkle.js" in response.text
     assert "/ui/style.css" in response.text
 
 
@@ -46,7 +47,7 @@ def test_the_web_assets_live_inside_the_package():
     """Statik dosyalar paketin içinde olmalı; aksi hâlde kurulumdan sonra /ui 500 verir."""
     from agent_registry.web import WEB_DIR
 
-    for name in ("index.html", "app.js", "style.css"):
+    for name in ("index.html", "app.js", "merkle.js", "style.css"):
         assert (WEB_DIR / name).is_file(), name
 
 
@@ -74,3 +75,32 @@ def test_the_wheel_carries_schema_and_catalogs(tmp_path):
     include = hatch["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
     assert include["sql"] == "agent_registry/sql"
     assert include["catalogs"] == "agent_registry/catalogs"
+
+
+def test_every_tab_is_a_route_the_router_knows(client):
+    """Sekme çubuğu ile router ayrışırsa sekme boş bir sayfaya gider."""
+    page = client.get("/ui").text
+    script = client.get("/ui/app.js").text
+    tabs = [
+        line.split('"')[1].removeprefix("#/") for line in page.splitlines() if 'href="#/' in line
+    ]
+
+    assert tabs, "sekme yok"
+    for tab in tabs:
+        # overview varsayılan dal; diğer her sekme adlandırılmış bir rota olmalı.
+        if tab == "overview":
+            assert "viewOverview(main)" in script
+            continue
+        assert f'head === "{tab}"' in script, f"router {tab} rotasını tanımıyor"
+
+
+def test_the_transparency_tab_verifies_in_the_browser(anon_client):
+    """Kök ve kanıt yardımcıları istemcide; sunucu 'kanıt geçerli mi' diye sorulmuyor."""
+    script = anon_client.get("/ui/app.js").text
+    merkle = anon_client.get("/ui/merkle.js").text
+
+    assert "foldToRoot" in merkle
+    assert "sha256Hex(`node:${left}|${right}`)" in merkle
+    assert "Check inclusion" in script
+    # Sunucudan gelen kanıt katlanır, sonra kökle karşılaştırılır.
+    assert "body.root_hash" in script

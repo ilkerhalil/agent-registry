@@ -62,6 +62,11 @@ code, .mono { font-family: var(--mono); font-size: .88em; }
 .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mint) 18%, transparent); }
 .brand small { color: var(--muted); font-weight: 400; }
 
+/* Uzun hash'ler mobilde kartı taşırıyordu: 71 karakterlik bir sha256 satırı
+   kıramadığı için viewport genişliyor, sekme çubuğu kesilmiş görünüyordu. */
+.kv dd { overflow-wrap: anywhere; min-width: 0; }
+.kv dd code { overflow-wrap: anywhere; }
+
 nav.tabs { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 nav.tabs a {
   padding: 6px 12px; border-radius: 999px; color: var(--muted);
@@ -204,7 +209,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 620px) {
   .topbar { flex-wrap: wrap; row-gap: 6px; }
-  nav.tabs { order: 3; flex-basis: 100%; }
+  /* Yedi sekme 390 px'e sığmıyor; kaydırmak yerine alt satıra sar:
+     kesilen bir sekme, var olduğu görülmeyen bir ekran demek. */
+  nav.tabs { order: 3; flex-basis: 100%; flex-wrap: wrap; overflow-x: visible; row-gap: 4px; }
+  nav.tabs a { padding: 5px 10px; font-size: .85rem; }
   .topbar-right { margin-left: auto; }
 }
 
@@ -216,4 +224,21 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .brand small { display: none; }
   .kv { grid-template-columns: 1fr; gap: 2px 0; }
   .kv dd { margin-bottom: 8px; }
+}
+
+/* Şeffaflık görünümü: ham JSON ve hash'ler kendi bloklarında, satır kırarak. */
+pre.json {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
 }

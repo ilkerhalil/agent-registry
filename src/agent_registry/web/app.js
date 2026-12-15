@@ -645,7 +645,204 @@ async function viewSpend(main) {
   await apply();
 }
 
+/* ---------- transparency ---------- */
+
+async function viewTransparency(main) {
+  main.append(el("h1", { text: "Transparency" }));
+  main.append(el("p", { class: "sub", text:
+    "The audit ledger hashed into a Merkle tree and signed by the registry. The root is recomputed on " +
+    "every request, so a row appended after you read it changes the next root." }));
+
+  const rootOut = el("div");
+  const proofOut = el("div", { style: "margin-top:18px" });
+  const consistencyOut = el("div", { style: "margin-top:18px" });
+
+  const loadRoot = async () => {
+    clear(rootOut);
+    try {
+      const body = await api("/v1/transparency/root");
+      rootOut.append(el("div", { class: "card" },
+        el("div", { class: "section-head" }, el("h2", { text: "Signed root" })),
+        el("dl", { class: "kv" },
+          el("dt", { text: "tree_size" }), el("dd", { text: String(body.tree_size) }),
+          el("dt", { text: "root_hash" }), el("dd", {}, el("code", { style: "white-space:normal", text: body.root_hash })),
+          el("dt", { text: "signed_at" }), el("dd", { text: fmtTime(body.signed_at) }),
+          el("dt", { text: "signature" }), el("dd", {}, el("code", { style: "white-space:normal", text: body.signature })),
+        ),
+        el("p", { class: "note", style: "margin-top:10px", text:
+          "The signature is HMAC over {tree_size, root_hash, signed_at}; verify it with the registry key " +
+          "you already hold. This page never asks for that key." }),
+      ));
+    } catch (err) {
+      rootOut.append(errorCard(err));
+    }
+  };
+
+  const auditId = el("input", { placeholder: "audit id", inputmode: "numeric" });
+  const checkInclusion = el("button", { class: "btn primary", text: "Check inclusion" });
+  checkInclusion.addEventListener("click", async () => {
+    const id = Number(auditId.value.trim());
+    clear(proofOut);
+    if (!Number.isInteger(id) || id < 1) {
+      proofOut.append(el("div", { class: "error", text: "Give the id of an audit event." }));
+      return;
+    }
+    try {
+      const body = await api(`/v1/transparency/proof${qs({ audit_id: id })}`);
+      const computed = await foldToRoot(body.leaf_hash, body.proof || []);
+      const matches = computed === body.root_hash;
+      proofOut.append(el("div", { class: "card" },
+        el("div", { class: "section-head" },
+          el("h2", { text: `Event ${body.audit_id}` }),
+          chip(matches ? "in the tree" : "NOT in the tree", matches ? "active" : "frozen"),
+        ),
+        el("dl", { class: "kv" },
+          el("dt", { text: "position" }), el("dd", { text: `${body.index + 1} of ${body.tree_size}` }),
+          el("dt", { text: "leaf_hash" }), el("dd", {}, el("code", { style: "white-space:normal", text: body.leaf_hash })),
+          el("dt", { text: "recomputed" }), el("dd", {}, el("code", { style: "white-space:normal", text: computed })),
+          el("dt", { text: "siblings" }), el("dd", { text: String((body.proof || []).length) }),
+        ),
+        el("p", { class: "note", style: "margin-top:10px", text:
+          "Folded from the leaf hash through " + String((body.proof || []).length) +
+          " sibling hashes with SHA-256 in this browser tab. The server answered with the proof; it did not " +
+          "answer whether the proof holds." }),
+      ));
+      if (body.leaf) {
+        proofOut.append(el("div", { class: "card", style: "margin-top:12px" },
+          el("pre", { class: "json", text: JSON.stringify(body.leaf, null, 2) }),
+        ));
+      }
+    } catch (err) {
+      proofOut.append(errorCard(err));
+    }
+  });
+
+  const fromSize = el("input", { placeholder: "from_size", inputmode: "numeric" });
+  const checkConsistency = el("button", { class: "btn", text: "Show consistency" });
+  checkConsistency.addEventListener("click", async () => {
+    const size = Number(fromSize.value.trim());
+    clear(consistencyOut);
+    if (!Number.isInteger(size) || size < 1) {
+      consistencyOut.append(el("div", { class: "error", text: "Give a tree size you recorded earlier." }));
+      return;
+    }
+    try {
+      const body = await api(`/v1/transparency/consistency${qs({ from_size: size })}`);
+      consistencyOut.append(el("div", { class: "card" },
+        el("div", { class: "section-head" }, el("h2", { text: `Since size ${body.from_size}` })),
+        el("dl", { class: "kv" },
+          el("dt", { text: "then" }), el("dd", {}, el("code", { style: "white-space:normal", text: body.from_root })),
+          el("dt", { text: "now" }), el("dd", {}, el("code", { style: "white-space:normal", text: body.root_hash })),
+          el("dt", { text: "appended" }), el("dd", { text: `${body.tree_size - body.from_size} rows` }),
+          el("dt", { text: "proof" }), el("dd", { text: `${(body.proof || []).length} hashes` }),
+        ),
+        el("p", { class: "note", style: "margin-top:10px", text:
+          "Compare “then” with the root you stored at that size. If they match, every row you had is still " +
+          "in the ledger and nothing was rewritten behind you." }),
+      ));
+    } catch (err) {
+      consistencyOut.append(errorCard(err));
+    }
+  });
+
+  main.append(
+    el("div", { class: "toolbar" }, el("button", { class: "btn primary", text: "Load root", onclick: loadRoot })),
+    rootOut,
+    el("div", { class: "toolbar", style: "margin-top:18px" }, auditId, checkInclusion),
+    proofOut,
+    el("div", { class: "toolbar", style: "margin-top:6px" }, fromSize, checkConsistency),
+    consistencyOut,
+  );
+  await loadRoot();
+}
+
+/* ---------- catalogs ---------- */
+
+async function viewCatalogs(main) {
+  main.append(el("h1", { text: "Catalogs" }));
+  main.append(el("p", { class: "sub", text:
+    "Approved tools and priced models. Ask what depends on an entry before you change or revoke it." }));
+
+  const out = el("div");
+  const impactOut = el("div", { style: "margin-top:18px" });
+  let kind = "tools";
+
+  const showImpact = async (name) => {
+    clear(impactOut);
+    try {
+      const body = await api(`/v1/catalogs/${kind}/${encodeURIComponent(name)}/impact${qs({ tenant: state.tenant })}`);
+      const agents = body.agents || [];
+      impactOut.append(el("div", { class: "card" },
+        el("div", { class: "section-head" },
+          el("h2", { text: `${body.kind === "tools" ? "Tool" : "Model"} ${body.name}` }),
+          chip(`${agents.length} active version${agents.length === 1 ? "" : "s"}`, agents.length ? "active" : ""),
+        ),
+        agents.length
+          ? el("div", { class: "table-wrap" }, buildTable(
+              ["Tenant", "Agent", "Owner", "Version"],
+              agents.map((a) => [a.tenant, a.name, a.owner_team || "—", el("code", { text: a.semver || "—" })]),
+              "",
+            ))
+          : el("div", { class: "empty", text: "No active version uses this. Changing it cannot break a live agent." }),
+      ));
+    } catch (err) {
+      impactOut.append(errorCard(err));
+    }
+  };
+
+  const load = async () => {
+    clear(out);
+    clear(impactOut);
+    try {
+      const body = await api(`/v1/catalogs/${kind}${qs({ tenant: state.tenant })}`);
+      // API listeyi {"tools": [...]} / {"models": [...]} olarak sarar.
+      const rows = body[kind] || [];
+      if (!rows.length && !state.tenant) {
+        out.append(el("div", { class: "note", text:
+          "Catalogues are per tenant. Pick one in the header — with “All tenants” only global " +
+          "entries are listed, and there are none." }));
+      }
+      const table = kind === "tools"
+        ? buildTable(
+            ["Tool", "Owner", "Required scopes", "Schema", "Impact"],
+            rows.map((row) => [
+              el("code", { text: row.name }),
+              row.owner || "—",
+              (row.required_scopes || []).length
+                ? el("code", { text: (row.required_scopes || []).join(", ") })
+                : "—",
+              row.schema_hash ? el("code", { text: shortHash(row.schema_hash) }) : "—",
+              el("button", { class: "btn", text: "Who uses it", onclick: () => showImpact(row.name) }),
+            ]),
+            "No tools in the catalogue.",
+          )
+        : buildTable(
+            ["Model", "Provider", "Note", "Impact"],
+            rows.map((row) => [
+              el("code", { text: row.name }),
+              row.provider || "—",
+              row.note || "—",
+              el("button", { class: "btn", text: "Who uses it", onclick: () => showImpact(row.name) }),
+            ]),
+            "No models in the catalogue.",
+          );
+      out.append(el("div", { class: "table-wrap" }, table));
+    } catch (err) {
+      out.append(errorCard(err));
+    }
+  };
+
+  const segment = el("div", { class: "toolbar" },
+    el("button", { class: "btn primary", text: "Tools", onclick: () => { if (kind !== "tools") { kind = "tools"; load(); } } }),
+    el("button", { class: "btn", text: "Models", onclick: () => { if (kind !== "models") { kind = "models"; load(); } } }),
+  );
+
+  main.append(segment, out, impactOut);
+  await load();
+}
+
 /* ---------- router ---------- */
+
 
 async function render() {
   if (!state.key) {
@@ -669,6 +866,10 @@ async function render() {
       await viewAudit(main);
     } else if (head === "spend") {
       await viewSpend(main);
+    } else if (head === "transparency") {
+      await viewTransparency(main);
+    } else if (head === "catalogs") {
+      await viewCatalogs(main);
     } else {
       await viewOverview(main);
     }
