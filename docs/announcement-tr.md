@@ -16,7 +16,7 @@ Birincisi, manifest değişmez. Değişiklik yeni sürüm açar, eskisi yerinde 
 
 Üçüncüsü, denetim defteri değiştirilemez. Veritabanı trigger'ı güncellemeyi ve silmeyi reddediyor.
 
-Araya bir kapı koydum: sekiz kontrol. Dosya eksiksiz mi, ölçüm kanıtı tam mı, izin istenen veri ekibin yetkisinde mi, kullanılan araç ve model kayıtlı mı, sahibi belli mi.
+Araya bir kapı koydum: dokuz kontrol. Dosya eksiksiz mi, ölçüm kanıtı tam mı, izin istenen veri ekibin yetkisinde mi, kullanılan araç ve model kayıtlı mı, sahibi belli mi.
 
 Kapı hem CI'da hem sunucuda terfi anında koşuyor. "Ben kontrol ettim" diyen istemciye güvenilmiyor.
 

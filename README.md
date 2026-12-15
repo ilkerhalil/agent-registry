@@ -49,7 +49,7 @@ Each contract has a test that fails if the enforcement is removed, and each was 
 specific failure: [what it took to make them hold](docs/building-it.md).
 
 ```
-   manifest.yaml ──► CI gate (8 checks) ──► registry ──► promote (gate re-runs server-side)
+   manifest.yaml ──► CI gate (9 checks) ──► registry ──► promote (gate re-runs server-side)
    in your repo                             │  immutable versions, deployments, audit
                                             │
    agent process ◄── verified manifest ◄── resolve ◄── signed response
@@ -87,7 +87,7 @@ sits in every agent's start-up path.
 
 What that costs in wall-clock time, measured on one worker with the database on the same host: a
 resolve holds **p95 under 100 ms up to ~75 requests/second** (27 ms median at one concurrent caller),
-the eight gate checks take **0.058 ms**, and the transparency root costs **22 µs per audit leaf** —
+the nine gate checks take **0.062 ms**, and the transparency root costs **22 µs per audit leaf** —
 454 ms at 20,000 leaves, linear, because it is recomputed on every request. The numbers, the machine
 and the three scripts that produce them: [**docs/performance.md**](docs/performance.md).
 
@@ -200,7 +200,7 @@ The GitHub repositories keep their original names (`agent-registry`, `agent-regi
 `agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`
 (`agent-registry` stays as an alias).
 
-## The gate — 8 checks, twice
+## The gate — 9 checks, twice
 
 The same gate runs in your CI and again **server-side on promotion**. A client claiming "the gate
 passed" is not trusted, because CI is where the manifest came from.
@@ -212,9 +212,10 @@ passed" is not trusted, because CI is where the manifest came from.
 | 3 | Eval thresholds met, no regression against the active version | "it feels better" promotions |
 | 4 | `data_scopes` ⊆ owning team's allow-list | a version quietly widening its access |
 | 5 | Every tool is in the tool catalogue | agents calling tools nobody owns |
-| 6 | Every model in `model_policy` is in the model catalogue | shadow models |
-| 7 | Owning team defined, on-call known | orphaned agents with no one to page |
-| 8 | No scope conflict with the active version | two versions fighting over the same scope |
+| 6 | Every tool's `required_scopes` are contained in the manifest's `data_scopes` | an agent promoted with `branch_assign` while declaring only read access |
+| 7 | Every model in `model_policy` is in the model catalogue | shadow models |
+| 8 | Owning team defined, on-call known | orphaned agents with no one to page |
+| 9 | No scope conflict with the active version | two versions fighting over the same scope |
 
 Run it locally, exactly as CI does:
 
@@ -225,11 +226,12 @@ uv run docket gate --manifest examples/claim-triage.manifest.yaml \
 
 ```
 [PASS] manifest_schema  claim-triage@2.3.1
-[PASS] eval_evidence    300 cases · sha256:7b1e4c9a2f8d35… · docket-evalkit-0.1.0 · unsigned, not required
+[PASS] eval_evidence    300 cases · sha256:7b1e4c9a2f8d35… · docket-evalkit-0.1.1 · unsigned, not required
 [PASS] eval             0.947 ≥ 0.920
 [PASS] data_scopes      all scopes allowed
 [PASS] team             on-call: hasar-nobet
 [PASS] tools            all tools registered
+[PASS] tool_scopes      3 tools within 3 declared scopes
 [PASS] models           all models registered
 [PASS] scope_conflict   no conflict
 
@@ -240,7 +242,7 @@ The same gate is runnable in the other direction: `examples/broken/` ships one m
 its behaviour is something you execute rather than something you trust.
 
 ```bash
-bash examples/gate_all.sh     # pass=3 fail=4, each failure names its check
+bash examples/gate_all.sh     # pass=3 fail=5, each failure names its check
 ```
 
 | Example | What it shows |
@@ -249,7 +251,8 @@ bash examples/gate_all.sh     # pass=3 fail=4, each failure names its check
 | `support-triage` | Second domain: ticket creation, narrower scopes, stricter human gate |
 | `kb-rag` | Retrieval-augmented answering: embeddings, one read-only scope, citation-grounding suite |
 | `broken/unknown-tool` | Fails check 5 — calls a tool nobody registered |
-| `broken/unregistered-model` | Fails check 6 — a shadow model in `model_policy` |
+| `broken/tool-scope-gap` | Fails check 6 — uses `branch_assign`, declares read-only scopes |
+| `broken/unregistered-model` | Fails check 7 — a shadow model in `model_policy` |
 | `broken/scope-escape` | Fails check 4 — asks for a scope its team may not have |
 | `broken/low-eval.json` | Fails checks 2–3 — success rate below the manifest's own threshold |
 | `runtime_offline.py` | The SDK with no registry: cache fallback, expiry, tamper rejection |
@@ -699,7 +702,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 440 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 452 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -743,12 +746,12 @@ src/agent_registry/
   middleware.py body size limit + in-process rate limiting
   observability.py request id, JSON access log, optional OpenTelemetry
   artifacts.py  content-addressed eval artifacts (filesystem + S3)
-  gate.py       8 checks over catalogues + optional policy
+  gate.py       9 checks over catalogues + optional policy
   eval_result.py     eval evidence: required fields, consistency
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          440 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          452 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result

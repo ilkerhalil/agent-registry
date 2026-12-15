@@ -9,7 +9,7 @@ model_policy:
   budget_usd_per_task: 0.003
   max_latency_p95_ms: 2000
 tools:
-  - doc_fetch
+  - policy_lookup  # kapsam istemiyor: bu örnek yalnız `models` kontrolünü düşürsün
 data_scopes:
   - tickets:read
 evals:

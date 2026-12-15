@@ -28,6 +28,7 @@ echo "FAIL expected — each one trips a different check"
 run examples/broken/unknown-tool.manifest.yaml       examples/broken/unknown-tool.eval.json
 run examples/broken/unregistered-model.manifest.yaml examples/broken/unregistered-model.eval.json
 run examples/broken/scope-escape.manifest.yaml       examples/broken/scope-escape.eval.json
+run examples/broken/tool-scope-gap.manifest.yaml     examples/broken/tool-scope-gap.eval.json
 run examples/support-triage.manifest.yaml            examples/broken/low-eval.json
 
 echo

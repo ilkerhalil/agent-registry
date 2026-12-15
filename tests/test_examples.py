@@ -47,6 +47,11 @@ def test_green_examples_pass(manifest, evals):
         ("unknown-tool.manifest.yaml", "broken/unknown-tool.eval.json", "tools"),
         ("unregistered-model.manifest.yaml", "broken/unregistered-model.eval.json", "models"),
         ("scope-escape.manifest.yaml", "broken/scope-escape.eval.json", "data_scopes"),
+        (
+            "tool-scope-gap.manifest.yaml",
+            "broken/tool-scope-gap.eval.json",
+            "tool_scopes",
+        ),
     ],
 )
 def test_broken_examples_fail_on_the_named_check(manifest, evals, check_name):

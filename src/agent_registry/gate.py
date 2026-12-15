@@ -1,4 +1,4 @@
-"""CI kapısı — sekiz kontrol. DB'den bağımsız, test edilebilir."""
+"""CI kapısı — dokuz kontrol. DB'den bağımsız, test edilebilir."""
 
 from __future__ import annotations
 
@@ -184,6 +184,47 @@ def run_gate(
             f"missing: {missing_tools}" if missing_tools else "all tools registered",
         )
     )
+
+    # 4b — araçların istediği kapsamlar manifestte ilan edilmiş mi
+    #    Araç adı katalogda olmak yetmez: yazma yetkisi isteyen bir araç, ajanın hiç ilan
+    #    etmediği bir kapsamı kullanıyor olabilir. Kapı bunu terfide söyler, nöbette değil.
+    declared_scopes = set(m.data_scopes)
+    tool_entries = {
+        t["name"]: t for t in (catalogs.get("tools") or {}).get("tools", []) if "name" in t
+    }
+    undeclared_tools: list[str] = []
+    uncovered: list[str] = []
+    for name in m.tools:
+        entry = tool_entries.get(name)
+        if entry is None:
+            continue  # katalogda olmayan araç zaten `tools` kontrolünde düştü
+        required = entry.get("required_scopes")
+        if required is None:
+            undeclared_tools.append(name)
+            continue
+        lacked = [scope for scope in required if scope not in declared_scopes]
+        if lacked:
+            uncovered.append(f"{name} needs {', '.join(sorted(lacked))}")
+    if undeclared_tools:
+        checks.append(
+            Check(
+                "tool_scopes",
+                False,
+                f"catalog declares no required_scopes for: {sorted(undeclared_tools)}",
+            )
+        )
+    elif uncovered:
+        checks.append(
+            Check("tool_scopes", False, f"not in data_scopes: {'; '.join(sorted(uncovered))}")
+        )
+    else:
+        checks.append(
+            Check(
+                "tool_scopes",
+                True,
+                f"{len(m.tools)} tools within {len(declared_scopes)} declared scopes",
+            )
+        )
 
     # 5 — modeller katalogda
     known_models = _model_names(catalogs)

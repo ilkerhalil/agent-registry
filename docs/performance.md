@@ -9,7 +9,7 @@ Reproduce all three:
 
 ```bash
 bash ops/bench/resolve.sh                      # resolve under load, one fresh database per level
-uv run python ops/bench/inproc.py gate         # the eight checks, 200 iterations each
+uv run python ops/bench/inproc.py gate         # the nine checks, 200 iterations each
 DATABASE_URL=… uv run python ops/bench/inproc.py merkle --runs 5
 ```
 
@@ -67,9 +67,9 @@ Eight checks over a manifest and its eval evidence, in-process, 200 iterations p
 
 | manifest | result | checks | median | p95 |
 |---|---|---|---|---|
-| `claim-triage.manifest.yaml` | PASS | 8 | 0.058 ms | 0.070 ms |
-| `kb-rag.manifest.yaml` | PASS | 8 | 0.058 ms | 0.070 ms |
-| `support-triage.manifest.yaml` | PASS | 8 | 0.058 ms | 0.072 ms |
+| `claim-triage.manifest.yaml` | PASS | 9 | 0.063 ms | 0.073 ms |
+| `kb-rag.manifest.yaml` | PASS | 9 | 0.062 ms | 0.072 ms |
+| `support-triage.manifest.yaml` | PASS | 9 | 0.062 ms | 0.071 ms |
 
 The gate is free. What costs half a second is the CLI process:
 

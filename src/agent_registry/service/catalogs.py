@@ -9,13 +9,28 @@ from ..signers import get_signer
 from .common import _artifact_mismatch, _baseline_eval
 
 
+def _file_tool_scopes() -> dict[str, list[str] | None]:
+    """Sürümlenmiş katalogdaki `required_scopes` — yalnız boşluğu doldurmak için."""
+    entries = (load_catalogs(get_settings().catalog_dir).get("tools") or {}).get("tools", [])
+    return {t["name"]: t.get("required_scopes") for t in entries if "name" in t}
+
+
 def load_catalog_data(tenant: str | None = None) -> dict:
-    """Katalogları registry'den okur; boşsa YAML dosyalarına düşer (yerel/CI)."""
+    """Katalogları registry'den okur; boşsa YAML dosyalarına düşer (yerel/CI).
+
+    Registry kaydı kazanır, ama kayıt `required_scopes` yazmıyorsa sürümlenmiş dosyadaki
+    ilan kullanılır: onayın neyi gerektirdiğini söylememesi, kapının onu "bedava" sayması
+    demek olmamalı. İkisi de susuyorsa kapı fail-closed düşer.
+    """
     tools = store.list_tools(tenant)
     models = store.list_models(tenant)
     teams = store.list_teams(tenant)
     if not (tools or models or teams):
         return load_catalogs(get_settings().catalog_dir)
+    file_scopes = _file_tool_scopes()
+    for tool in tools:
+        if tool.get("required_scopes") is None and tool["name"] in file_scopes:
+            tool["required_scopes"] = file_scopes[tool["name"]]
     return {
         "tools": {"tools": tools},
         "models": {"models": models},

@@ -1,20 +1,36 @@
 # Tool catalogue — the CI gate looks up every tool a manifest uses.
+#
+# `required_scopes` is not decoration: the gate fails a manifest whose data_scopes do not cover
+# what its tools demand, and fails a tool that declares nothing at all ("unknown is not free").
+# `schema_hash` — the approval of the exact schema an MCP server serves — lives in the registry
+# database, written by the publisher; this file is the versioned copy CI reads.
 tools:
   - name: policy_lookup
     owner: platform
     description: Policy and regulation lookup (read-only)
+    required_scopes: []
   - name: claim_read
     owner: hasar-operasyon
     description: Read a claim file
+    required_scopes:
+      - claims:read
   - name: branch_assign
     owner: hasar-operasyon
     description: Assign a claim to a branch (write)
+    required_scopes:
+      - branches:write
   - name: ticket_create
     owner: platform
     description: Open an ITSM ticket
+    required_scopes:
+      - tickets:write
   - name: kb_search
     owner: platform
     description: Search the knowledge base (read-only)
+    required_scopes:
+      - kb:read
   - name: doc_fetch
     owner: platform
     description: Fetch a knowledge-base article by id
+    required_scopes:
+      - kb:read
