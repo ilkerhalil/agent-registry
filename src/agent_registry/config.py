@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -16,7 +17,12 @@ class ApiKey(BaseModel):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # `.env` kolaylık içindir; REGISTRY_ENV_FILE="" verilirse hiç okunmaz. Testler bunu
+    # kullanır: geliştiricinin compose için bıraktığı .env, "anahtar yok" senaryolarını
+    # sessizce bozuyordu (16 test kırmızıydı).
+    model_config = SettingsConfigDict(
+        env_file=os.getenv("REGISTRY_ENV_FILE", ".env") or None, extra="ignore"
+    )
 
     # Yerel geliştirme varsayılanı: docker-compose'daki kimlik bilgileriyle aynı.
     # Gerçek parola kodda durmaz; üretimde DATABASE_URL ortamdan/secret'tan gelir.

@@ -7,6 +7,9 @@ from fastapi.testclient import TestClient
 
 from tests.dbtest import test_database_url
 
+# Repo kökünde duran bir .env (docker compose için) testleri etkilememeli:
+# "anahtar tanımlı değil → fail-closed" testleri ondan API anahtarı alıyordu.
+os.environ["REGISTRY_ENV_FILE"] = ""
 os.environ["DATABASE_URL"] = test_database_url()
 print(
     f"[tests] database: {os.environ['DATABASE_URL'].rsplit('/', 1)[-1]}",
@@ -59,7 +62,7 @@ EVAL = {
     "success_rate": 0.947,
     "total_cases": 300,
     "dataset_hash": "sha256:7b1e4c9a2f8d35e60c1b7a94d2f8e31c5a6b0d7e9c4f2a8b3d6e1f0c9a7b5d2e",
-    "harness_version": "evalkit-1.3.0",
+    "harness_version": "docket-evalkit-0.1.1",
     "started_at": "2026-11-14T09:12:03Z",
     "finished_at": "2026-11-14T09:41:27Z",
     "suites": {
