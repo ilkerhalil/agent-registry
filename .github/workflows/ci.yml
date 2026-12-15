@@ -35,7 +35,7 @@ jobs:
       - name: Check out agent-registry-sdk
         run: git clone --depth 1 https://github.com/ilkerhalil/agent-registry-sdk.git ../agent-registry-sdk
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 
@@ -106,7 +106,7 @@ jobs:
       - name: Check out agent-registry-sdk
         run: git clone --depth 1 https://github.com/ilkerhalil/agent-registry-sdk.git ../agent-registry-sdk
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 
@@ -148,7 +148,7 @@ jobs:
       - name: Check out agent-registry-sdk
         run: git clone --depth 1 https://github.com/ilkerhalil/agent-registry-sdk.git ../agent-registry-sdk
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 
