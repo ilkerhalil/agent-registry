@@ -1,7 +1,7 @@
 # Publishing docket to PyPI
 
-Four distributions, one order. Nothing here is uploaded yet; the names are unclaimed and the wheels
-build.
+Four distributions, one order. The three libraries are on the index at `0.1.0`; `docket-server` is
+deliberately not (it needs a database and a signing key, so it ships as an image, not a wheel).
 
 | Distribution | Repository | Import | CLI | Version |
 |---|---|---|---|---|
@@ -33,6 +33,15 @@ publisher*:
 - Repository name: the **GitHub** repository (`agent-registry-sdk`) — not the distribution name
 - Workflow name: `publish.yml`
 - Environment name: `pypi`
+
+Shipped: `docket-sdk`, `docket-runner` and `docket-evalkit` `0.1.0` are on the index, published by
+tag from the three repositories. The pending publishers converted into normal trusted publishers on
+first use, so the next release needs **no PyPI form at all** — bump `version` in `pyproject.toml`,
+commit, tag, push:
+
+```bash
+git tag v0.1.1 && git push origin v0.1.1
+```
 
 Then publish with a tag:
 

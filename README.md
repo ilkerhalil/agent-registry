@@ -145,10 +145,17 @@ Four packages, one contract:
 | `docket-runner` | Runs an agent under a grant; MCP lock, journal, telemetry |
 | `docket-evalkit` | Produces the eval evidence the gate accepts |
 
-**Nothing is on PyPI yet.** The names `docket-*` are unclaimed and the wheels build and install
-(`uv build --no-sources`), but publication waits on the PyPI trusted-publisher definitions. Until
-then, install from the repo, not from the index. The exact steps, the tag order and the failure modes
-are in [docs/publishing.md](docs/publishing.md).
+Three of the four are on PyPI. `docket-server` is not: it needs a database and a signing key, and you
+run it from the image or the repo, not from the index.
+
+```
+pip install docket-sdk        # the client contract (import docket)
+pip install docket-runner     # run an agent under a grant
+pip install docket-evalkit    # produce the eval evidence the gate accepts
+```
+
+Verified from a clean virtualenv, `0.1.0` for all three. The tag order, the trusted-publisher setup
+and the failure modes are in [docs/publishing.md](docs/publishing.md).
 
 The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
 `agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`
