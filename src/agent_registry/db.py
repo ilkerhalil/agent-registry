@@ -70,6 +70,22 @@ def close_pool() -> None:
         _pool = None
 
 
+def schema_dir() -> Path:
+    """Şema dosyalarının dizini: kurulu tekerlekte paket içi, kaynak ağacında repo kökü.
+
+    Tekerlek `agent_registry/sql/` taşır; `pip install docket-server` sonrası
+    `docket init-db` oradan okur. Kaynak ağacında `parents[2]/sql` (repo kökü) öncelikli,
+    böylece düzenlenen migration hemen uygulanır.
+    """
+    repo = Path(__file__).resolve().parents[2] / "sql"
+    if repo.is_dir():
+        return repo
+    packaged = Path(__file__).resolve().parent / "sql"
+    if packaged.is_dir():
+        return packaged
+    return repo
+
+
 def init_schema() -> None:
     """sql/*.sql dosyalarını sırayla uygular; değişmeyen dosyaları atlar.
 
@@ -77,7 +93,7 @@ def init_schema() -> None:
     yeniden uygulanır; aksi hâlde her açılışta constraint/index drop-recreate
     döngüsü oluşmaz.
     """
-    sql_dir = Path(__file__).resolve().parents[2] / "sql"
+    sql_dir = schema_dir()
     files = sorted(sql_dir.glob("*.sql"))
     if not files:
         raise RuntimeError(f"şema dosyası bulunamadı: {sql_dir}")

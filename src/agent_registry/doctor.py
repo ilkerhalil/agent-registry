@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from pathlib import Path
 
 from . import store
 from .config import get_settings
-from .db import connection
+from .db import connection, schema_dir
 
-SQL_DIR = Path(__file__).resolve().parents[2] / "sql"
+SQL_DIR = schema_dir()
 
 
 @dataclass

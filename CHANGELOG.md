@@ -3,6 +3,23 @@
 `docket-server` is not on PyPI: it needs a database and a signing key, so it ships as an image and a
 repo. Versions here track the API contract the SDKs are pinned to.
 
+## 0.2.1
+
+First release of `docket-server` on PyPI, and the reason it could not ship earlier: the wheel carried
+no schema and no catalogs, so `docket init-db` failed for anyone who installed instead of cloning.
+
+- `force-include` puts `sql/` and `catalogs/` inside the package; `db.schema_dir()` and
+  `gate.catalogs_dir()` prefer the repo layout and fall back to the packaged copy, so the same code
+  serves a clone and a `pip install`.
+- A test asserts both the runtime lookup and the `force-include` lines — the failure only shows up
+  after an install, where no test would ever reach it.
+- The dependency is pinned (`docket-sdk>=0.1.1,<0.2`) instead of an unpinned name.
+- Example eval evidence names the harness that ships (`docket-evalkit-0.1.1`) rather than a version
+  that never existed.
+- The quickstart's container path is verified end to end: `docker compose up -d --build` after
+  generating a signing key, then `/healthz`, `/ui`, `docket doctor` and a resolve whose manifest hash
+  and HMAC both check out.
+
 ## 0.2.0
 
 The release where the registry became something an operator can hold.

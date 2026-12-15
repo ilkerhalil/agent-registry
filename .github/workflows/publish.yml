@@ -1,0 +1,70 @@
+name: publish
+
+# PyPI'a yayın yalnız etiketle olur: v0.2.1 gibi bir tag push edildiğinde.
+# Kimlik bilgisi YOK: PyPI "trusted publishing" (OIDC) kullanılır — PyPI'da
+# project → Publishing → "pending publisher" olarak
+#   project=docket-server, owner=ilkerhalil, repo=agent-registry, workflow=publish.yml, environment=pypi
+# tanımlanmalıdır. Aksi hâlde upload adımı token bulamaz ve durur (sessizce geçmez).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Build wheel and sdist without path sources
+        run: uv build --no-sources
+      - name: Show what would be published
+        run: |
+          unzip -p dist/*.whl '*/METADATA' | grep -E '^(Name|Version|Requires-Dist|Requires-Python)'
+      # Tekerlek şema ve katalogları taşımazsa `docket init-db` kurulumdan sonra patlar;
+      # bunu PyPI'ya çıkmadan burada durdur.
+      - name: Refuse a wheel without schema and catalogs
+        run: |
+          python3 - <<'PY'
+          import glob, sys, zipfile
+          wheel = glob.glob("dist/*.whl")[0]
+          names = zipfile.ZipFile(wheel).namelist()
+          sql = [n for n in names if "/sql/" in n and n.endswith(".sql")]
+          cats = [n for n in names if "/catalogs/" in n and n.endswith(".yaml")]
+          print(f"{wheel}: {len(sql)} sql, {len(cats)} catalogs")
+          if len(sql) < 18 or len(cats) < 3:
+              sys.exit("wheel is missing schema or catalogs; check force-include in pyproject.toml")
+          PY
+      - name: Refuse to overwrite an already published version
+        run: |
+          NAME=$(python3 -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['name'])")
+          VER=$(python3 -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          echo "distribution: $NAME $VER"
+          CODE=$(curl -s -o /tmp/pypi.json -w "%{http_code}" "https://pypi.org/pypi/$NAME/$VER/json")
+          if [ "$CODE" = "200" ]; then
+            echo "::error::$NAME $VER is already published. Bump the version in pyproject.toml."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/

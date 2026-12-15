@@ -738,7 +738,7 @@ catalogs/       tools.yaml, models.yaml, teams.yaml
 
 ## Status
 
-v0.2.0. The API and schema may still change between minor versions. Issues and design arguments are
+v0.2.1. The API and schema may still change between minor versions. Issues and design arguments are
 welcome — especially about where a registry should *refuse* to be helpful.
 
 ## Further reading

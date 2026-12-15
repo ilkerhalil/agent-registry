@@ -22,8 +22,25 @@ class Check:
     detail: str
 
 
+def catalogs_dir() -> Path:
+    """Varsayılan katalog dizini: kaynak ağacında repo kökü, kurulu tekerlekte paket içi."""
+    repo = Path(__file__).resolve().parents[2] / "catalogs"
+    if repo.is_dir():
+        return repo
+    return Path(__file__).resolve().parent / "catalogs"
+
+
 def load_catalogs(directory: str | Path) -> dict[str, Any]:
+    """tools/models/teams kataloglarını okur.
+
+    Verilen dizin yoksa varsayılan kataloglar kullanılır (`catalogs_dir()`): `pip install
+    docket-server` sonrası `docket gate` çalışsın diye. Var olan bir dizin her zaman kazanır.
+    """
     directory = Path(directory)
+    if not directory.is_dir():
+        packaged = catalogs_dir()
+        if packaged.is_dir():
+            directory = packaged
     out: dict[str, Any] = {}
     for key, filename in (
         ("tools", "tools.yaml"),

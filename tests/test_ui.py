@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 
 def test_ui_serves_the_page(client):
     response = client.get("/ui")
@@ -46,3 +48,29 @@ def test_the_web_assets_live_inside_the_package():
 
     for name in ("index.html", "app.js", "style.css"):
         assert (WEB_DIR / name).is_file(), name
+
+
+def test_the_wheel_carries_schema_and_catalogs(tmp_path):
+    """Kurulu tekerlekte `docket init-db` ve `docket gate` çalışmalı.
+
+    Şema/kataloglar `force-include` ile paket içine giriyor; girmezse hata ancak
+    `pip install` sonrası, veritabanı olan bir makinede görünür.
+    """
+    from agent_registry.db import schema_dir
+    from agent_registry.gate import load_catalogs
+
+    assert list(schema_dir().glob("*.sql")), schema_dir()
+
+    catalogs = load_catalogs(tmp_path / "yok")  # olmayan dizin → paketlenmiş varsayılan
+    assert catalogs["tools"]["tools"], "paketlenmiş katalog boş"
+    assert catalogs["models"]["models"]
+    assert catalogs["teams"]["teams"]
+
+    # Tekerleğe girişi sağlayan tek şey bu ayar; silinirse yukarıdaki iddia kaynak ağacında
+    # geçmeye devam eder ve hata yalnız `pip install` sonrası görünür.
+    import tomllib
+
+    hatch = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    include = hatch["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    assert include["sql"] == "agent_registry/sql"
+    assert include["catalogs"] == "agent_registry/catalogs"
