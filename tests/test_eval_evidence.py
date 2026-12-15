@@ -38,7 +38,7 @@ def test_complete_evidence_is_accepted():
 
     assert parsed.total_cases == 300
     assert parsed.dataset_hash.startswith("sha256:")
-    assert parsed.harness_version == "evalkit-1.3.0"
+    assert parsed.harness_version == "docket-evalkit-0.1.1"
 
 
 @pytest.mark.parametrize(
