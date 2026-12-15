@@ -72,7 +72,7 @@ passed — run it before you look at `docket report`, or the report will look he
 ## What to alert on
 
 The metrics endpoint (`GET /metrics`, security role) exposes request counts, latencies and the state
-counts the gates use. The four alerts worth paging on:
+counts the gates use. The five alerts worth paging on:
 
 1. **`resolve` failing.** It sits in every agent's start-up path. A sustained 5xx means agents are
    starting from cache and will start failing when the cache expires.
@@ -81,6 +81,10 @@ counts the gates use. The four alerts worth paging on:
 3. **Freeze not enforced.** `agent_frozen` decisions with no corresponding 423s in the runtime logs.
 4. **Audit export lag.** If the JSONL archive has not advanced in 24 h, the transparency chain exists
    only on one host.
+5. **Schema drift.** Any `tool.schema_drift` audit event, or `drift: true` on `GET /v1/catalogs/tools`.
+   A runtime read a tool whose schema no longer matches the approved hash — the agent is still calling
+   it, because the lock it enforces is an older copy of the same approval. This is not a metric to
+   watch drift on; one event is the incident.
 
 `docket report` prints the same counters as JSON for a scheduler to check:
 
@@ -94,6 +98,19 @@ $ uv run docket report | jq '{agents, versions, deployments, stale_active, block
   "blocked": 0
 }
 ```
+
+## When the drift alert fires
+
+The event carries both hashes, the tool, the server and the fingerprint of the runtime that saw it.
+
+1. `GET /v1/catalogs/tools/{name}/observations` — who reported it, when, from which server.
+2. Diff the two schemas *at the MCP server*. If the change is not in a PR you reviewed, treat the server
+   as compromised: `DELETE /v1/catalogs/servers/{name}` (security role) and block promotions for the
+   agents whose `tools` include it — `POST /v1/agents/{tenant}/{agent}/freeze`.
+3. If the change is legitimate, approve the new hash (`PUT /v1/catalogs/tools/{name}` with
+   `required_scopes`), then let the runtimes re-write their locks; the next observation clears the flag.
+4. Nothing un-drifts by itself. The flag lives on the last observation, so a lock write that never
+   happens leaves it red — which is the honest state.
 
 ## Emergency procedures
 

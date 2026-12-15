@@ -164,6 +164,8 @@ command that answers it in this repo:
 | Why is this agent not starting? | `docket frozen`, then `docket explain --last` |
 | What did this cost, per agent and model? | `docket cost --tenant acme` |
 | Can this tool be removed yet? | `GET /v1/catalogs/tools/{name}/impact` |
+| Which MCP server serves this tool, and is it still approved? | `GET /v1/catalogs/servers/{name}` |
+| Did a tool change since we approved it? | `GET /v1/catalogs/tools/{name}/observations` |
 | What changed on the day of the incident? | `GET /v1/export/audit?tenant=&since=&until=` |
 | Is the install healthy? | `docket doctor` |
 | Which rules allowed this promotion? | the promotion row's `policy_hash`, plus `docket policy export` |

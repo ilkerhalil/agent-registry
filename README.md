@@ -514,7 +514,7 @@ nothing it cannot read with that key's roles.
 | Refusals | why a request was refused, field by field, from the stored decision record |
 | Audit | what happened, in order, from the append-only ledger |
 | Transparency | the signed Merkle root, and one audit row's inclusion proof — verified in the browser |
-| Catalogues | tools and models, what depends on them, and which MCP server serves a tool |
+| Catalogs | tools and models, what depends on them, and which MCP server serves a tool |
 | Spend | cost per agent and per model, from the run attestations |
 
 ![Agent detail: active version, scopes, versions, deployments, promotions](docs/screenshots/agent.png)
@@ -744,6 +744,10 @@ This page is written to be checked, not believed:
   [docs/threat-model.md](docs/threat-model.md).
 - **It does not evaluate models.** `docket-evalkit` produces evidence; the registry checks that it is
   complete, consistent, bound to the suite and, if required, signed — not that it reflects reality.
+- **It records the MCP server, not the process.** Transport, endpoint and fingerprint are approved and
+  revocable, and a tool that names an unregistered server is refused at write time — but no gate check
+  yet refuses an agent whose tool points at a revoked server, and a schema observation is the runtime's
+  own word about itself.
 - **It is not a gateway.** No per-call authorisation, no tool-call rate limiting, no DLP. It composes
   with the gateway you already run.
 - **It is not multi-region.** Region failover exists (`REGION_FAILOVER`, `?region=`), but the database

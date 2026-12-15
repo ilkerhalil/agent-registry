@@ -96,6 +96,32 @@ Reads of another tenant's decision record are `403`.
 **Residual risk:** a bug in a new route that forgets `require_tenant`. `tests/test_catalog_tenancy.py`, `tests/test_decisions.py` and the freeze tests
 exist to catch exactly that class of regression.
 
+### 9. An MCP server that changes a tool after approval
+
+Approval is a statement about a *schema*, not a name. The same `search` tool can be re-deployed with
+`all_tenants` added to its parameters and the agent that calls it keeps its approved manifest, its
+grant and its scopes; only the thing on the other end of the call is different. This is the rug-pull,
+and it is the one risk that the manifest cannot express, because nothing in the manifest changed.
+
+What the machinery does: the approval carries `schema_hash`, the gate's `tool_scopes` check refuses an
+agent whose declared scope does not cover what its tools demand, the runtime compares the live schema
+against the approved hash before it writes its lock and refuses every tool on a mismatch, and — since
+observations exist — the runtime also *reports* what it read, so a mismatch that happens after the last
+lock write lands in the audit trail (`tool.schema_drift`) and fires the webhooks instead of waiting to
+be discovered.
+
+**Residual risk:** three, precisely:
+
+1. *A lying runtime.* Observations are evidence the runtime offers about itself. A compromised runtime
+   can report the approved hash while calling the new tool. The registry can refuse what it is told and
+   detect disagreement, not inspect the process.
+2. *A revoked server that keeps serving.* `POST /v1/catalogs/servers/{name}` records transport, endpoint
+   and fingerprint, and revoking one needs the security role — but no gate check refuses an agent whose
+   tool points at a revoked server, and a re-registered server may present a new fingerprint without
+   anything noticing. The identity is recorded; the enforcement is not built.
+3. *First approval.* Nothing compares the schema you approve to the one described in the PR. A reviewer
+   who approves `sha256:…` without reading the tool's parameters has approved a name.
+
 ## Choosing a signing backend
 
 | | HMAC (`REGISTRY_SIGNING_KEY`) | Cosign (`SIGNING_BACKEND=cosign`) |
