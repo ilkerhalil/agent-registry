@@ -29,7 +29,7 @@ jobs:
       REGISTRY_SIGNING_KEY: ci-only-signing-key
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The client contract lives in a sibling package (path source: ../agent-registry-sdk).
       - name: Check out agent-registry-sdk
@@ -100,7 +100,7 @@ jobs:
       DATABASE_URL: postgresql://registry:registry@127.0.0.1:5433/agentregistry
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The client contract lives in a sibling package (path source: ../agent-registry-sdk).
       - name: Check out agent-registry-sdk
@@ -142,7 +142,7 @@ jobs:
          "rt-1":{"actor":"runtime","roles":["runtime"],"tenants":["denizbank"]}}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The client contract lives in a sibling package (path source: ../agent-registry-sdk).
       - name: Check out agent-registry-sdk
