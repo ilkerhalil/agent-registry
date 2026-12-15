@@ -85,6 +85,12 @@ sits in every agent's start-up path.
 - **Someone on call for the registry.** It sits in the start-up path of every agent; when it is down,
   agents start from their last verified cache until it expires.
 
+What that costs in wall-clock time, measured on one worker with the database on the same host: a
+resolve holds **p95 under 100 ms up to ~75 requests/second** (27 ms median at one concurrent caller),
+the eight gate checks take **0.058 ms**, and the transparency root costs **22 µs per audit leaf** —
+454 ms at 20,000 leaves, linear, because it is recomputed on every request. The numbers, the machine
+and the three scripts that produce them: [**docs/performance.md**](docs/performance.md).
+
 Staged rollout with exit criteria and rollbacks per stage:
 [**docs/adoption.md**](docs/adoption.md).
 

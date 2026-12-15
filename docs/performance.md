@@ -1,0 +1,139 @@
+# Performance, measured
+
+Three paths decide whether this registry is usable: `resolve` (every agent call starts with one),
+the promotion gate (every release passes through it), and the transparency root (the proof that the
+audit trail was not rewritten). The numbers below come from the scripts in `ops/bench/`, run on the
+machine described at the bottom — not from a vendor benchmark, and not from another machine.
+
+Reproduce all three:
+
+```bash
+bash ops/bench/resolve.sh                      # resolve under load, one fresh database per level
+uv run python ops/bench/inproc.py gate         # the eight checks, 200 iterations each
+DATABASE_URL=… uv run python ops/bench/inproc.py merkle --runs 5
+```
+
+## resolve
+
+`ops/bench/resolve.sh` gives every load level the same starting point: a fresh database, one promoted
+agent from `examples/demo.py`, and 5,000 audit rows, because `resolve` appends an audit row per call
+and the table's insert cost grows with it. Each level runs 30 s at a fixed VU count against
+`GET /v1/agents/denizbank/claim-triage/resolve?env=prod` (HMAC signature + grant, k6 sleeps 100 ms
+between requests).
+
+| VUs | req/s | median | p95 | p99 |
+|---|---|---|---|---|
+| 1 | 7.8 | 27.8 ms | 30.1 ms | 31.4 ms |
+| 10 | 74.3 | 27.3 ms | 78.5 ms | 96.4 ms |
+| 20 | 91.0 | 134.0 ms | 192.8 ms | 209.9 ms |
+| 40 | 116.5 | 241.7 ms | 413.0 ms | 432.2 ms |
+
+Read it as: **p95 stays under 100 ms up to ~75 requests/second** on one uvicorn worker; past that the
+queue is visible (median jumps from 27 ms to 134 ms between 10 and 20 VUs) and the ceiling is ~120
+requests/second at p95 above 400 ms. `ops/k6/resolve.js` carries a `p(95)<200` threshold, which fails
+at 40 VUs by design — that is the saturation test, not a regression.
+
+The absolute floor is ~27 ms per request in this configuration — and the signature is not what costs:
+see *What a resolve actually does* below.
+
+## What a resolve actually does
+
+The same call, three depths, same database and same keys:
+
+| measured where | median | p95 |
+|---|---|---|
+| `service.resolve(...)` in-process, no HTTP | 6.98 ms | 8.94 ms |
+| through the ASGI stack (`TestClient`) | 16.80 ms | 21.92 ms |
+| `/healthz` through `TestClient` — the harness's own floor | 5.35 ms | — |
+| over HTTP at 1 VU (k6, table above) | 27.8 ms | 30.1 ms |
+| `/healthz` over the same HTTP path | 0.75 ms | 0.80 ms |
+| `signer.sign(200 B)` | 0.0059 ms | — |
+
+Two things follow. **The HMAC signature is 0.1% of a resolve** (5.9 µs against ~7 ms); anyone
+optimising this path should not start there. And **the 7 ms the service spends is database work** — the
+lookup chain (agent → version → deployment → grant insert → audit insert), not CPU. Subtracting the
+`TestClient` floor, the rest of the framework adds ~4.5 ms (auth, API-key parsing, validation,
+serialisation), and the wire adds ~11 ms more at 1 VU — `/healthz` at 0.75 ms over HTTP shows that gap
+is the request body's work in uvicorn and k6's accounting, not the network.
+
+The lever, if this path ever needs to be faster, is fewer statements per resolve (one query for the
+lookup chain, a batched grant+audit write), not a cheaper signature algorithm — Ed25519 would make an
+invisible difference here.
+
+
+## The promotion gate
+
+Eight checks over a manifest and its eval evidence, in-process, 200 iterations per example manifest:
+
+| manifest | result | checks | median | p95 |
+|---|---|---|---|---|
+| `claim-triage.manifest.yaml` | PASS | 8 | 0.058 ms | 0.070 ms |
+| `kb-rag.manifest.yaml` | PASS | 8 | 0.058 ms | 0.070 ms |
+| `support-triage.manifest.yaml` | PASS | 8 | 0.058 ms | 0.072 ms |
+
+The gate is free. What costs half a second is the CLI process:
+
+```
+$ time uv run docket gate --manifest examples/claim-triage.manifest.yaml --eval-result …eval.json
+RESULT: PASS
+0.59s
+```
+
+`0.58–0.59 s` across three runs, essentially all of it interpreter and `uv` start-up. In CI this is
+irrelevant (one start per pipeline); in a loop, call `run_gate` directly instead of shelling out.
+
+## The transparency root
+
+The root is recomputed on every request over the whole ledger — deliberate, since a cached root would
+lie the moment a row is appended. Cost over HTTP, warm, one-shot:
+
+| leaves | median | p95 |
+|---|---|---|
+| 1,000 | 32 ms | 44 ms |
+| 5,000 | 113 ms | 121 ms |
+| 10,000 | 222 ms | 273 ms |
+| 20,000 | 454 ms | 479 ms |
+
+Linear at ~22 µs per leaf, so 100,000 leaves is ~2.3 s and 1,000,000 is ~22 s per request. The
+breakdown at 20,000 leaves says where the time actually goes:
+
+```
+yaprak: 20000
+  satır çekme  :     88.7 ms  ( 4.43 µs/yaprak)
+  yaprak hash  :    350.4 ms  (17.52 µs/yaprak)
+  ağaç kurulum :     37.3 ms  ( 1.87 µs/yaprak)
+  toplam       :    476.3 ms
+```
+
+**The tree is not the cost.** Hashing every row is 74% of it (17.5 µs per leaf: canonical JSON plus
+SHA-256), the Postgres fetch is 19%, and building the Merkle tree is 8%. Incremental construction
+would shave the smallest term; storing the leaf hash, or caching per-row hashes keyed by `id`, is the
+lever. That is the same conclusion the roadmap's "incremental Merkle" item would have missed if it had
+been implemented first and measured after.
+
+## What these numbers do not say
+
+- **One process, one worker, no TLS, localhost.** `docket serve` runs one uvicorn worker by default;
+  the database is `postgres:16-alpine` in Docker on the same host, reached over loopback. Nothing here
+  is a capacity plan for a real deployment — it is the floor an operator can compare their own run to.
+- **No caching layer, no connection-pool tuning.** Defaults from `.env.example` (pool size 10) were
+  left alone; a run with `REGISTRY_POOL_SIZE` raised would answer a different question.
+- **Load, not shape.** k6 sends the same agent and the same env, so the caches inside Postgres
+  (index pages, plan cache) are warm and identical for every request; a mixed workload answers worse.
+- **`resolve` writes.** Its own audit insert is inside the measured path, which is why the ledger size
+  is pinned across levels. The number is not "signature verification time".
+
+## The machine
+
+```
+CPU     Intel Xeon E5-2697 v2 @ 2.70GHz, 24 threads (12 cores, HT)
+RAM     125 GB
+Kernel  Linux 7.0.0-42-generic
+Python  3.14.2 (uv)
+DB      postgres:16-alpine in Docker, 127.0.0.1:5433
+Server  docket 0.2.1, uvicorn single worker, 127.0.0.1
+Load    grafana/k6:0.54.0 in Docker with --network host
+```
+
+Ten-year-old server silicon: a current laptop will beat these numbers, and a shared CI runner will
+lose to them. Quote the table with the machine, or quote nothing.
