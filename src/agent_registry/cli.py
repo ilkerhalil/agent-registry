@@ -525,7 +525,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("init-db", help="apply the schema")
     s.set_defaults(func=cmd_init_db)
 
-    s = sub.add_parser("gate", help="CI gate: run the eight checks on a manifest")
+    s = sub.add_parser("gate", help="CI gate: run the nine checks on a manifest")
     s.add_argument("--manifest", required=True)
     s.add_argument("--eval-result")
     s.add_argument("--catalog-dir", default="./catalogs")
