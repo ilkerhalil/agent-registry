@@ -35,10 +35,11 @@ requests/second at p95 above 400 ms.
 The table is measured here, on a workstation. CI measures something narrower and less flattering:
 `ops/k6/resolve.js` runs 10 VUs for 30 s on a shared GitHub runner and asserts `p(95)<400` — the
 ceiling above, not the workstation's 78 ms at that load. The runner's tail is not this machine's tail:
-a recent CI run held median 17.3 ms (better than the table's 27.3 ms) while p95 reached 253.9 ms (three
-times the table's 78.5 ms) at 67.8 req/s, with zero failed requests. That is a shared-host tail, and a
-threshold tight enough to flag it would flag the runner, not the code. The 400 ms ceiling is the one
-number a real regression has to cross before CI says anything.
+two consecutive CI runs at the same 10 VUs measured median 7.2 ms / p95 21.7 ms at 89.7 req/s, then
+median 17.3 ms / p95 253.9 ms at 67.8 req/s, both with zero failed requests — a tenfold spread in p95,
+which is what a shared host does to a tail, not what a commit does. A threshold tight enough to flag the
+second run would flag the runner; 400 ms is the one number a real regression has to cross before CI says
+anything.
 
 The absolute floor is ~27 ms per request in this configuration — and the signature is not what costs:
 see *What a resolve actually does* below.
