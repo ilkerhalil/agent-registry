@@ -157,9 +157,11 @@ to trust. Now `mcp_server` is a row, a tool that names an unregistered server is
 unknown_server`, and revoking one needs the security role and leaves an audit entry.
 
 What none of this defends is worth stating in the same breath: a runtime can lie about what it read,
-and no gate check yet refuses an agent whose tool points at a revoked server. The identity is
-recorded. The enforcement is a later commit, and the README says so in the Limits section rather than
-letting the diagram imply otherwise.
+and a re-registered server can present a new fingerprint without anything comparing it to the old one.
+The revocation itself is now enforced where the project can enforce things — check 7 refuses to promote
+a manifest whose tool points at a revoked server — but a gate runs at promotion, not on every call, so a
+version promoted while the server was approved keeps running. The README says that in its Limits
+section rather than letting the diagram imply otherwise.
 
 One more thing came out of this, and it is the part I would keep: both repositories were green while
 the contract between them was untested. The registry tested itself with a `TestClient`; the runner

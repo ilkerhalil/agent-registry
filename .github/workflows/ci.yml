@@ -171,6 +171,79 @@ jobs:
         env:
           DOCKET_RUNNER_E2E: "1"
 
+  install:
+    # Taze kurulum: hiçbir tablo elle yaratılmadan `init-db` sonrası her katalog ucu ayakta mı?
+    # Bu iş olmadan "migration uygulanmadı" sınıfı bir hata ancak biri elle CREATE TABLE yazdığında
+    # fark edilir — bir kez öyle fark edildi.
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: agentregistry
+          POSTGRES_USER: registry
+          POSTGRES_PASSWORD: registry
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U registry -d agentregistry"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://registry:registry@127.0.0.1:5433/agentregistry
+      REGISTRY_SIGNING_KEY: ci-only-signing-key
+      REGISTRY_API_KEYS: >-
+        {"pub-ci":{"actor":"ci","roles":["publisher"],"tenants":["*"]},
+         "sec-ci":{"actor":"ci-security","roles":["security"],"tenants":["*"]}}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out agent-registry-sdk
+        run: git clone --depth 1 https://github.com/ilkerhalil/agent-registry-sdk.git ../agent-registry-sdk
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --extra dev
+
+      - name: Create the schema from the migrations alone
+        run: |
+          uv run docket init-db
+          uv run docket doctor
+
+      - name: Every catalogue surface answers on a fresh install
+        run: |
+          set -eu
+          uv run docket serve --host 127.0.0.1 --port 8100 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8100/readyz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8100/healthz
+          for path in /v1/catalogs/tools /v1/catalogs/models /v1/catalogs/servers; do
+            code=$(curl -s -o /tmp/body -w '%{http_code}' \
+              -H "Authorization: Bearer pub-ci" "http://127.0.0.1:8100${path}")
+            echo "${path} → ${code}"
+            [ "${code}" = "200" ] || { cat /tmp/body; exit 1; }
+          done
+          # yazma yolu: sunucu kaydı, araç bağı, gözlem
+          curl -fsS -X PUT http://127.0.0.1:8100/v1/catalogs/servers/ci-mcp \
+            -H "Authorization: Bearer pub-ci" -H 'Content-Type: application/json' \
+            -d '{"transport":"stdio","endpoint":"uvx mcp-ci","fingerprint":"fp-ci"}' >/dev/null
+          curl -fsS -X PUT http://127.0.0.1:8100/v1/catalogs/tools/ci_tool \
+            -H "Authorization: Bearer pub-ci" -H 'Content-Type: application/json' \
+            -d '{"owner":"ci","server":"ci-mcp","schema_hash":"sha256:'"$(printf 'a%.0s' $(seq 64))"'","required_scopes":[]}' >/dev/null
+          curl -fsS -X POST http://127.0.0.1:8100/v1/catalogs/tools/ci_tool/observations \
+            -H "Authorization: Bearer pub-ci" -H 'Content-Type: application/json' \
+            -d '{"schema_hash":"sha256:'"$(printf 'a%.0s' $(seq 64))"'","server":"ci-mcp"}' > /tmp/obs
+          grep -q '"drifted": *false' /tmp/obs || cat /tmp/obs
+
   load:
     runs-on: ubuntu-latest
 

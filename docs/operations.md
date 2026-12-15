@@ -105,8 +105,9 @@ The event carries both hashes, the tool, the server and the fingerprint of the r
 
 1. `GET /v1/catalogs/tools/{name}/observations` — who reported it, when, from which server.
 2. Diff the two schemas *at the MCP server*. If the change is not in a PR you reviewed, treat the server
-   as compromised: `DELETE /v1/catalogs/servers/{name}` (security role) and block promotions for the
-   agents whose `tools` include it — `POST /v1/agents/{tenant}/{agent}/freeze`.
+   as compromised: `DELETE /v1/catalogs/servers/{name}` (security role), then freeze the agents whose
+   `tools` include it — `POST /v1/agents/{tenant}/{agent}/freeze`. The revocation also fails check 7 for
+   the next promotion, but it does not stop a version already running; the freeze does.
 3. If the change is legitimate, approve the new hash (`PUT /v1/catalogs/tools/{name}` with
    `required_scopes`), then let the runtimes re-write their locks; the next observation clears the flag.
 4. Nothing un-drifts by itself. The flag lives on the last observation, so a lock write that never

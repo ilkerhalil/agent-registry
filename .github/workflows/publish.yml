@@ -1,6 +1,6 @@
 name: publish
 
-# PyPI'a yayın yalnız etiketle olur: v0.2.1 gibi bir tag push edildiğinde.
+# PyPI'a yayın yalnız etiketle olur: v0.3.0 gibi bir tag push edildiğinde.
 # Kimlik bilgisi YOK: PyPI "trusted publishing" (OIDC) kullanılır — PyPI'da
 # project → Publishing → "pending publisher" olarak
 #   project=docket-server, owner=ilkerhalil, repo=agent-registry, workflow=publish.yml, environment=pypi

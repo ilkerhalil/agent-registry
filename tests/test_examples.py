@@ -52,6 +52,7 @@ def test_green_examples_pass(manifest, evals):
             "broken/tool-scope-gap.eval.json",
             "tool_scopes",
         ),
+        ("revoked-server.manifest.yaml", "broken/revoked-server.eval.json", "tool_server"),
     ],
 )
 def test_broken_examples_fail_on_the_named_check(manifest, evals, check_name):

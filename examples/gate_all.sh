@@ -29,8 +29,9 @@ run examples/broken/unknown-tool.manifest.yaml       examples/broken/unknown-too
 run examples/broken/unregistered-model.manifest.yaml examples/broken/unregistered-model.eval.json
 run examples/broken/scope-escape.manifest.yaml       examples/broken/scope-escape.eval.json
 run examples/broken/tool-scope-gap.manifest.yaml     examples/broken/tool-scope-gap.eval.json
+run examples/broken/revoked-server.manifest.yaml     examples/broken/revoked-server.eval.json
 run examples/support-triage.manifest.yaml            examples/broken/low-eval.json
 
 echo
 echo "pass=$pass fail=$fail"
-[ $pass -eq 3 ] && [ $fail -eq 5 ]
+[ $pass -eq 3 ] && [ $fail -eq 6 ]

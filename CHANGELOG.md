@@ -1,7 +1,25 @@
 # Changelog
 
-`docket-server` is not on PyPI: it needs a database and a signing key, so it ships as an image and a
-repo. Versions here track the API contract the SDKs are pinned to.
+`docket-server` ships to PyPI as well as Docker; it needs a database and a signing key, so the image
+and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
+pinned to.
+
+## 0.3.0
+
+The MCP round: approval now covers a tool's schema, its server and its scopes, and the gate enforces
+the server link.
+
+- **An approval must say what it grants.** `PUT /v1/catalogs/tools/{name}` with a `schema_hash` and no
+  `required_scopes` is `422 approval_incomplete`; the versioned catalogue can fill the gap for rows
+  approved before the rule existed, but a tool that declares nothing anywhere fails closed.
+- **New check `tool_server` (the tenth).** A tool whose catalogued MCP server is unregistered or
+  revoked fails promotion, and `docket gate` says so by name.
+- **MCP servers are objects.** `/v1/catalogs/servers` (PUT/GET/DELETE) records transport, endpoint,
+  fingerprint and status; a tool naming an unregistered server is `422 unknown_server`.
+- **Schema observations.** `POST /v1/catalogs/tools/{name}/observations` records what a runtime read,
+  compares it to the approval, writes `tool.schema_drift` to the audit trail and returns `drifted`;
+  `GET /v1/catalogs/tools` and the UI show the approved hash next to the observed one.
+- `catalogs/servers.yaml` ships in the wheel, so a CI gate and a promotion read the same server list.
 
 ## 0.2.1
 

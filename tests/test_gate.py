@@ -11,7 +11,7 @@ def test_full_pass():
     checks = run_gate(MANIFEST, EVAL, CATALOGS, conflicts=[])
     failed = [c for c in checks if not c.passed]
     assert not failed, failed
-    assert len(checks) == 9
+    assert len(checks) == 10
 
 
 def test_unknown_tool_fails():
@@ -60,4 +60,4 @@ def test_unverifiable_conflict_check_fails_closed():
 
     assert not conflict.passed
     assert "db down" in conflict.detail
-    assert len(checks) == 9
+    assert len(checks) == 10

@@ -115,10 +115,11 @@ be discovered.
 1. *A lying runtime.* Observations are evidence the runtime offers about itself. A compromised runtime
    can report the approved hash while calling the new tool. The registry can refuse what it is told and
    detect disagreement, not inspect the process.
-2. *A revoked server that keeps serving.* `POST /v1/catalogs/servers/{name}` records transport, endpoint
-   and fingerprint, and revoking one needs the security role — but no gate check refuses an agent whose
-   tool points at a revoked server, and a re-registered server may present a new fingerprint without
-   anything noticing. The identity is recorded; the enforcement is not built.
+2. *A revoked server that keeps serving a running agent.* Check 7 (`tool_server`) now refuses to
+   promote a manifest whose tool is served by an unregistered or revoked server, and re-registering one
+   requires the publisher role. But a gate runs at promotion, not on every call: a version promoted
+   while the server was approved keeps running after the revocation, and a re-registered server may
+   present a new fingerprint without anything comparing it to the old one.
 3. *First approval.* Nothing compares the schema you approve to the one described in the PR. A reviewer
    who approves `sha256:…` without reading the tool's parameters has approved a name.
 

@@ -1,0 +1,22 @@
+# MCP servers — the versioned copy of what the registry holds.
+#
+# `status: revoked` is a decision, not an absence: a tool that still points at a revoked server
+# fails the gate, so retiring a server and updating the tools that used it are two steps that
+# cannot silently drift apart. A tool with no `server:` key is not checked — most catalogues
+# predate the link, and `unknown is not free` is about scopes, not about inventing metadata.
+servers:
+  - name: policy-mcp
+    transport: http
+    endpoint: https://mcp.internal/policy
+    fingerprint: fp-policy-1
+    status: approved
+  - name: kb-mcp
+    transport: stdio
+    endpoint: uvx mcp-kb --root /srv/kb
+    fingerprint: fp-kb-1
+    status: approved
+  - name: legacy-crm
+    transport: http
+    endpoint: https://mcp.internal/crm-v1
+    fingerprint: fp-crm-1
+    status: revoked

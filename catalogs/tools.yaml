@@ -4,6 +4,8 @@
 # what its tools demand, and fails a tool that declares nothing at all ("unknown is not free").
 # `schema_hash` — the approval of the exact schema an MCP server serves — lives in the registry
 # database, written by the publisher; this file is the versioned copy CI reads.
+# `server` names the MCP server that serves the tool (see servers.yaml); a revoked
+# server fails the gate for every tool that still points at it.
 tools:
   - name: policy_lookup
     owner: platform
@@ -29,8 +31,16 @@ tools:
     description: Search the knowledge base (read-only)
     required_scopes:
       - kb:read
+    server: kb-mcp
   - name: doc_fetch
     owner: platform
     description: Fetch a knowledge-base article by id
     required_scopes:
       - kb:read
+    server: kb-mcp
+  - name: crm_legacy_lookup
+    owner: hasar-operasyon
+    description: Look a customer up through the retired CRM bridge
+    required_scopes:
+      - claims:read
+    server: legacy-crm

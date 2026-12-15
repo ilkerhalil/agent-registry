@@ -25,6 +25,7 @@ def load_catalog_data(tenant: str | None = None) -> dict:
     tools = store.list_tools(tenant)
     models = store.list_models(tenant)
     teams = store.list_teams(tenant)
+    servers = store.list_servers(tenant)
     if not (tools or models or teams):
         return load_catalogs(get_settings().catalog_dir)
     file_scopes = _file_tool_scopes()
@@ -33,6 +34,7 @@ def load_catalog_data(tenant: str | None = None) -> dict:
             tool["required_scopes"] = file_scopes[tool["name"]]
     return {
         "tools": {"tools": tools},
+        "servers": {"servers": servers},
         "models": {"models": models},
         "teams": {
             "teams": {

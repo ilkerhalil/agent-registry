@@ -46,6 +46,7 @@ def load_catalogs(directory: str | Path) -> dict[str, Any]:
         ("tools", "tools.yaml"),
         ("models", "models.yaml"),
         ("teams", "teams.yaml"),
+        ("servers", "servers.yaml"),
     ):
         path = directory / filename
         if path.exists():
@@ -223,6 +224,41 @@ def run_gate(
                 "tool_scopes",
                 True,
                 f"{len(m.tools)} tools within {len(declared_scopes)} declared scopes",
+            )
+        )
+
+    # 4c — aracın sunucusu hâlâ onaylı mı
+    #    Sunucu kaydı bir kimliktir, iptali bir karar. Aracı iptal edilmiş sunucuda bırakmak,
+    #    "kapıda zorlanmıyor" demenin en sessiz hâli olurdu: kayıt doğru, çağrı yanlış.
+    server_entries = {
+        s["name"]: s for s in (catalogs.get("servers") or {}).get("servers", []) if "name" in s
+    }
+    server_problems: list[str] = []
+    for name in m.tools:
+        entry = tool_entries.get(name)
+        if entry is None:
+            continue
+        server_name = entry.get("server")
+        if not server_name:
+            continue
+        server = server_entries.get(server_name)
+        if server is None:
+            server_problems.append(f"{name} names unregistered server {server_name}")
+        elif server.get("status") != "approved":
+            server_problems.append(
+                f"{name} is served by {server_name}, which is {server.get('status')}"
+            )
+    if server_problems:
+        checks.append(Check("tool_server", False, "; ".join(sorted(server_problems))))
+    else:
+        linked = [name for name in m.tools if (tool_entries.get(name) or {}).get("server")]
+        checks.append(
+            Check(
+                "tool_server",
+                True,
+                f"{len(linked)} of {len(m.tools)} tools on an approved server"
+                if linked
+                else "no tool names a server",
             )
         )
 
