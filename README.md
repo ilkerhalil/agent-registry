@@ -98,6 +98,15 @@ uv run docket doctor             # → RESULT: OK, or the reason it will not run
 uv run python examples/demo.py   # register → version → eval → promote → resolve → audit
 ```
 
+The demo expects the catalogs the migrations create. If you have already pointed another example at
+the same database and it rewrote them, the gate refuses (`team not defined`) — that is the gate
+working, not the demo breaking. Use a fresh database:
+
+```bash
+createdb -h 127.0.0.1 -p 5433 -U registry agentregistry_demo
+DATABASE_URL=postgresql://registry:registry@127.0.0.1:5433/agentregistry_demo uv run python examples/demo.py
+```
+
 Real output:
 
 ```

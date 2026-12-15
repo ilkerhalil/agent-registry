@@ -466,7 +466,9 @@ def cmd_frozen(args) -> int:
     if not result["count"]:
         print("no frozen agents")
         return 0
+    print(f"{'tenant':12} {'agent':24} {'since':32} reason")
     for row in result["frozen"]:
+        # ad '*' ise dondurma kiracı geneli: tek satır, bütün ajanlar.
         print(f"{row['tenant']:12} {row['name']:24} {row['ts'].isoformat()}  {row['reason']}")
     return 0
 

@@ -101,7 +101,7 @@ $ uv run docket report | jq '{agents, versions, deployments, stale_active, block
 
 ```bash
 uv run docket freeze acme/claim-triage --reason "prompt injection in the wild"
-uv run docket frozen                       # confirm, with scope and reason
+uv run docket frozen                       # confirm; `*` in the agent column = tenant-wide
 curl -s "$REG/v1/agents/acme/claim-triage/resolve" -H "Authorization: Bearer $RT" | jq -r .error
 # agent_frozen
 uv run docket unfreeze acme/claim-triage
@@ -121,9 +121,12 @@ curl -s -X POST "$REG/v1/agents/acme/claim-triage/versions/2.3.0:rollback" \
   -H "Authorization: Bearer $PUB" -H 'content-type: application/json' -d '{"env":"prod"}' | jq .
 ```
 
-The rollback is a promotion: it re-runs the gate, writes a deployment row and an audit event. If the
-old version no longer passes (a catalog changed), the rollback is refused — which is the system
-telling you the situation is worse than "deploy the old one".
+The rollback is a promotion, and it does **not** move the deployment back to `2.3.0`. It opens a new
+version from the old manifest — the response says so (`{"rolled_back_from": "1.0.4526", "semver":
+"1.0.8931", "replaced": "1.0.8930"}`) — re-runs the gate on it, and promotes that. Nothing is edited
+and no history is rewritten, so the version list still shows what shipped and when. If the old
+manifest no longer passes (a catalog changed), the rollback is refused — which is the system telling
+you the situation is worse than "deploy the old one".
 
 **A key leaked.** Add a new kid, make it active, keep the old one only for verification, then remove
 it after the longest manifest lifetime has passed:

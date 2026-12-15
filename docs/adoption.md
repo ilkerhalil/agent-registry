@@ -130,7 +130,7 @@ python examples/e2e_freeze.py        # in agent-runner
 
 # in another: stop it
 uv run docket freeze acme/claim-triage --reason "drill: credential rotation"
-uv run docket frozen                 # → the row, with scope and reason
+uv run docket frozen                 # → rows: `*` means the whole tenant
 uv run docket unfreeze acme/claim-triage
 ```
 

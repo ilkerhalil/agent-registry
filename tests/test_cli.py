@@ -359,3 +359,20 @@ def test_agent_without_a_slash_exits_2(capsys):
 def test_unknown_agent_exits_2(client, capsys):
     assert cli.main(["agent", "denizbank/not-here"]) == 2
     assert "not found" in capsys.readouterr().err
+
+
+def test_frozen_prints_a_header_and_marks_a_tenant_freeze(client, capsys):
+    """`acme *` bir satır: kiracı geneli. Başlık olmadan iki kolon karışıyordu."""
+    _seeded_agent(client)
+    assert cli.main(["freeze", "denizbank/claim-triage", "--reason", "incident"]) == 0
+    assert cli.main(["freeze", "--tenant", "denizbank", "--reason", "leak"]) == 0
+    capsys.readouterr()
+
+    assert cli.main(["frozen"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split() == ["tenant", "agent", "since", "reason"]
+    rows = [line.split() for line in lines[1:]]
+    assert [row[0] for row in rows] == ["denizbank", "denizbank"]
+    assert {rows[0][1], rows[1][1]} == {"*", "claim-triage"}
+    assert {rows[0][-1], rows[1][-1]} == {"leak", "incident"}

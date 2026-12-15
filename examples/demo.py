@@ -31,7 +31,7 @@ import yaml  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from agent_registry.api import app  # noqa: E402
-from agent_registry.db import init_schema  # noqa: E402
+from agent_registry.db import close_pool, init_schema  # noqa: E402
 from agent_registry.runtime import AgentRuntime, ResolutionError  # noqa: E402
 
 PUB = {"Authorization": "Bearer demo-publisher"}
@@ -155,4 +155,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    finally:
+        # Havuz kapanmadan çıkınca cp314, psycopg_pool'un __del__'inde thread join edemiyor ve
+        # temiz çıktının sonuna bir traceback basıyor.
+        close_pool()

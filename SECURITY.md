@@ -7,7 +7,7 @@ documented. A bypass is a security bug, not a feature request.
 
 **Do not open a public issue.** Use GitHub's private reporting:
 
-<https://github.com/ilkerhalil/agentic-framework/security/advisories/new>
+<https://github.com/ilkerhalil/agent-registry/security/advisories/new>
 
 Expect a first answer within seven days. If the report holds, the fix ships as a patch release and
 the advisory is published after the fix — crediting you unless you ask otherwise. If it does not
