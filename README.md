@@ -90,6 +90,26 @@ Staged rollout with exit criteria and rollbacks per stage:
 
 ## Quickstart — ten minutes
 
+Two ways in. The container path needs nothing but Docker:
+
+```bash
+cp .env.example .env
+sed -i "s|^REGISTRY_SIGNING_KEY=.*|REGISTRY_SIGNING_KEY=$(openssl rand -hex 32)|" .env
+docker compose up -d --build     # app :8100, Postgres :5433
+```
+
+```
+$ curl -s 127.0.0.1:8100/healthz
+{"status":"ok"}
+```
+
+Then open <http://127.0.0.1:8100/ui>. The registry refuses to start without a signing key
+(`REGISTRY_SIGNING_KEY is not set; the server refuses to sign manifests with an empty key`), which is
+why the second command exists — the example file ships the key empty on purpose.
+
+The source path is what you want for development, and it runs the whole chain against the same
+database:
+
 ```bash
 docker compose up -d db          # Postgres 16 on 127.0.0.1:5433
 uv sync --extra dev
@@ -386,11 +406,17 @@ uv run docket serve --port 8100
 
 Interactive API docs: <http://127.0.0.1:8100/docs>
 
-Or run the whole stack in containers (export `REGISTRY_SIGNING_KEY` and `REGISTRY_API_KEYS` first):
+Or run the whole stack in containers. Compose reads `.env`, so the key has to exist before it will
+start — `REGISTRY_SIGNING_KEY` is required and `REGISTRY_API_KEYS` has to name your tenants:
 
 ```bash
+cp .env.example .env
+sed -i "s|^REGISTRY_SIGNING_KEY=.*|REGISTRY_SIGNING_KEY=$(openssl rand -hex 32)|" .env
 docker compose up -d --build   # db + app → http://127.0.0.1:8100/ui
 ```
+
+The `.env.example` keys are `denizbank`-scoped dev keys; edit them before exposing the port to
+anything but localhost.
 
 Every endpoint except `/healthz` requires `Authorization: Bearer …`. The actor and its roles come
 from the key, never from a client-supplied header. The page at `/ui` is the one exception: it is a
