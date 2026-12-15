@@ -318,6 +318,58 @@ def cmd_agents(args) -> int:
     return 0
 
 
+def cmd_agent(args) -> int:
+    """Tek ajanın bugünkü hâli: aktif sürüm, kapsamlar, dağıtım, dondurma."""
+    tenant, _, name = args.ref.partition("/")
+    if not tenant or not name:
+        print("error: give <tenant>/<name>, e.g. acme/claim-triage", file=sys.stderr)
+        return 2
+    try:
+        detail = service.agent_detail(tenant=tenant, name=name)
+        versions = service.agent_versions(tenant=tenant, name=name)
+    except RegistryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        detail["versions"] = versions["versions"]
+        print(json.dumps(detail, indent=2, ensure_ascii=False, default=str))
+        return 0
+
+    agent = detail["agent"]
+    active = detail["active"]
+    freeze = detail["freeze"]
+    state = "retired" if agent["retired_at"] else ("frozen" if freeze["frozen"] else "running")
+    print(f"{tenant}/{agent['name']}  {state}")
+    print(f"  owner      {agent['owner_team'] or '-'}")
+    if agent["purpose"]:
+        print(f"  purpose    {agent['purpose']}")
+    if active["semver"]:
+        since = active["since"].isoformat()[:16].replace("T", " ") if active["since"] else "-"
+        digest = (active["manifest_hash"] or "")[:20]
+        print(f"  active     {active['semver']}  {digest}…  since {since}")
+        rate = active["success_rate"]
+        print(f"  eval       {f'{rate:.3f}' if rate is not None else 'no evidence'}")
+        print(f"  model      {active['model'] or '-'}   criticality {active['criticality'] or '-'}")
+        print(f"  scopes     {', '.join(map(str, active['data_scopes'])) or '-'}")
+        tool_names = [t if isinstance(t, str) else str(t.get("name", "?")) for t in active["tools"]]
+        print(f"  tools      {', '.join(tool_names) or '-'}")
+    else:
+        print("  active     no promoted version")
+    counts = detail["counts"]
+    print(
+        f"  versions   {counts['versions']} ({counts['active_versions']} active, "
+        f"{counts['retired_versions']} retired)   deployments {counts['deployments']} active"
+    )
+    if freeze["frozen"]:
+        print(f"  frozen     {freeze['scope']} scope since {freeze['since']}: {freeze['reason']}")
+    for row in versions["versions"][:5]:
+        commit = (row["git_commit"] or "-")[:8]
+        stamp = row["created_at"].isoformat()[:16].replace("T", " ") if row["created_at"] else "-"
+        print(f"    {row['semver']:12} {row['state']:12} {commit}  {stamp}")
+    return 0
+
+
 def cmd_explain(args) -> int:
     """Bir reddin nedenini gösterir: kod, aktör, yol, ayrıntı."""
     row: dict | None
@@ -586,6 +638,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--tenant")
     s.add_argument("--owner")
     s.set_defaults(func=cmd_agents)
+
+    s = sub.add_parser("agent", help="one agent: active version, scopes, freeze state")
+    s.add_argument("ref", help="<tenant>/<name>")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_agent)
 
     return p
 

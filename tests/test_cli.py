@@ -306,3 +306,56 @@ def test_cost_reports_zero_for_an_unknown_tenant(capsys):
     assert cli.main(["cost", "--tenant", "nobody"]) == 0
     out = capsys.readouterr().out
     assert "nobody: $0.000000 over 0 run(s)" in out
+
+
+def _seeded_agent(client):
+    client.post(
+        "/v1/agents",
+        json={
+            "name": "claim-triage",
+            "tenant": "denizbank",
+            "owner_team": "hasar-operasyon",
+            "purpose": "Hasar ihbarını branşa yönlendirir",
+        },
+    )
+    client.post("/v1/agents/denizbank/claim-triage/versions", json={"manifest": dict(MANIFEST)})
+    client.post("/v1/agents/denizbank/claim-triage/versions/2.3.1:validate", json=EVAL)
+    assert (
+        client.post(
+            "/v1/agents/denizbank/claim-triage/versions/2.3.1:promote", json={"env": "prod"}
+        ).status_code
+        == 200
+    )
+
+
+def test_agent_shows_the_active_version_and_its_scopes(client, capsys):
+    """UI'ın detay ekranındaki soru komut satırında da cevaplanabilmeli."""
+    _seeded_agent(client)
+
+    assert cli.main(["agent", "denizbank/claim-triage"]) == 0
+
+    out = capsys.readouterr().out
+    assert "denizbank/claim-triage  running" in out
+    assert "2.3.1" in out
+    assert "claims:read" in out
+    assert "hasar-operasyon" in out
+
+
+def test_agent_json_carries_the_versions_too(client, capsys):
+    _seeded_agent(client)
+
+    assert cli.main(["agent", "denizbank/claim-triage", "--json"]) == 0
+
+    body = json.loads(capsys.readouterr().out)
+    assert body["active"]["semver"] == "2.3.1"
+    assert body["versions"][0]["semver"] == "2.3.1"
+
+
+def test_agent_without_a_slash_exits_2(capsys):
+    assert cli.main(["agent", "claim-triage"]) == 2
+    assert "give <tenant>/<name>" in capsys.readouterr().err
+
+
+def test_unknown_agent_exits_2(client, capsys):
+    assert cli.main(["agent", "denizbank/not-here"]) == 2
+    assert "not found" in capsys.readouterr().err

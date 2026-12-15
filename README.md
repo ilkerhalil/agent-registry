@@ -465,6 +465,25 @@ Refusals screen with its `decision_id`, so "the button did nothing" has an answe
 Roles, unchanged from the API: a `publisher` key reads agents, frozen state, refusals and spend; audit
 needs `security`. The page itself needs no key to load; only its calls do.
 
+The same answers exist off the page, for a terminal or a script:
+
+```
+$ uv run docket agent acme/claim-triage-runner-e2e
+acme/claim-triage-runner-e2e  running
+  owner      claims-platform
+  purpose    Triage incoming claims and route them to the right desk
+  active     1.0.8930  sha256:6db52de269121…  since 2026-12-04 12:55
+  eval       0.947
+  model      fake-small   criticality -
+  scopes     claims:read, kb:read
+  tools      kb.search, crm.lookup
+  versions   2 (1 active, 0 retired)   deployments 1 active
+    1.0.8930     active       e2e  2026-12-04 12:55
+    1.0.4526     deprecated   e2e  2026-12-04 11:42
+```
+
+`--json` prints the same object the UI reads, versions included.
+
 ![Refusals: every 4xx with its decision id and detail](docs/screenshots/refusals.png)
 
 ### Runtime side
@@ -619,7 +638,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 408 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 421 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -668,7 +687,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          408 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          421 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result
