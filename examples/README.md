@@ -13,7 +13,7 @@ catches.
 | `broken/unregistered-model.manifest.yaml` | Fails check 5 — a shadow model in `model_policy` |
 | `broken/scope-escape.manifest.yaml` | Fails check 3 — `data_scopes` asks for something the team may not have |
 | `broken/low-eval.json` | Fails check 2 — success rate below the manifest's own threshold |
-| `gate_all.sh` | Runs the gate over all seven and expects **3 pass / 4 fail** |
+| `gate_all.sh` | Runs the gate over all eight and expects **3 pass / 5 fail** |
 | `demo.py` | The full lifecycle in-process against Postgres |
 | `runtime_offline.py` | The SDK with no registry at all: cache fallback, expiry, tamper rejection |
 | `http_walkthrough.sh` | The same lifecycle over plain HTTP with `curl` and `jq` |
@@ -24,7 +24,7 @@ catches.
 docker compose up -d db
 uv sync --extra dev
 
-bash examples/gate_all.sh          # 3 pass, 4 fail — both are the point
+bash examples/gate_all.sh          # 3 pass, 5 fail — both are the point
 uv run python examples/demo.py     # needs Postgres
 uv run python examples/runtime_offline.py   # no database, no server
 

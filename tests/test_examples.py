@@ -66,3 +66,20 @@ def test_low_eval_example_fails_the_eval_check():
 
     failed = {c.name for c in checks if not c.passed}
     assert "eval" in failed
+
+
+def test_the_example_script_guard_matches_its_own_runs():
+    """`gate_all.sh` kendi sayısını iddia ediyor; örnek eklenip iddia unutulursa exit 1 olur."""
+    import re
+    from pathlib import Path
+
+    script = (Path(__file__).resolve().parents[1] / "examples" / "gate_all.sh").read_text(
+        encoding="utf-8"
+    )
+    runs = re.findall(r"^run (examples/\S+)\s+(\S+)", script, re.M)
+    expected_pass = len(runs[: runs.index(next(r for r in runs if "broken/" in r[0]))])
+    expected_fail = len(runs) - expected_pass
+
+    guard = re.search(r"\[ \$pass -eq (\d+) \] && \[ \$fail -eq (\d+) \]", script)
+    assert guard, "script must end with a guard, or it cannot fail"
+    assert (int(guard.group(1)), int(guard.group(2))) == (expected_pass, expected_fail)

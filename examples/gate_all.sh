@@ -33,4 +33,4 @@ run examples/support-triage.manifest.yaml            examples/broken/low-eval.js
 
 echo
 echo "pass=$pass fail=$fail"
-[ $pass -eq 3 ] && [ $fail -eq 4 ]
+[ $pass -eq 3 ] && [ $fail -eq 5 ]

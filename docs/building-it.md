@@ -124,16 +124,64 @@ status, code and field-level detail. The record is diagnostic, separate from the
 prunable — because it answers "why" for the last weeks, not "what happened" for a compliance window.
 Keeping those two kinds of evidence in one table would have made both worse.
 
-## 8. What is still missing
+## 8. The catalogue approved a name; the tool changed underneath
 
-- **No real load test in CI.** There is a k6 script, but the numbers in this repository are from
-  functional runs, not from a sustained-load experiment.
+The tool catalogue existed to answer "is this tool registered", which is a question about spelling. A
+rug-pull is a different question: the name stays, the schema does not, and an agent that keeps its
+manifest, its grant and its scopes ends up calling something nobody approved.
+
+I found the first half of this the way these things are usually found — by trying to break it, not by
+reading it. `branch_assign` writes to branches. Its manifest declared `claims:read` and
+`branches:read`. The gate passed all eight checks, because the check named `tools` asked whether the
+name was in the catalogue and nothing else. The reproduction is four lines of YAML and one command,
+and it turned into the ninth check: every tool's `required_scopes` must fit inside the manifest's
+`data_scopes`, and a tool that declares nothing fails closed, because *unknown is not free*.
+
+Then the approval itself. A `PUT` could carry a `schema_hash` and no `required_scopes`, which is an
+approval that says "I read this schema" without saying what it can reach. That is now `422
+approval_incomplete`. Registering a tool without approving a schema is still allowed on purpose:
+registration is an inventory question, approval is a permission question, and collapsing them would
+have made the catalogue the place where nothing can be staged.
+
+The third part was invisible for a structural reason: drift was only ever *discovered*, when a runner
+wrote its lock and the hash did not match. Between two lock writes, nobody knew anything, and "nobody
+looked" looked exactly like "looked an hour ago, clean". So the runtime now reports what it read —
+`POST /v1/catalogs/tools/{name}/observations` — and the registry compares it to the approval, writes
+`tool.schema_drift` with both hashes, fires the webhooks, and flags the row. An observation is
+evidence, not a gate: a failed report is a warning on stderr, because a telemetry outage should not
+stop a build.
+
+The last piece was where the tool comes from. Transport, endpoint and fingerprint lived in
+`mcp.lock.json`, in someone's checkout, which is a strange place for an identity the registry is asked
+to trust. Now `mcp_server` is a row, a tool that names an unregistered server is `422
+unknown_server`, and revoking one needs the security role and leaves an audit entry.
+
+What none of this defends is worth stating in the same breath: a runtime can lie about what it read,
+and no gate check yet refuses an agent whose tool points at a revoked server. The identity is
+recorded. The enforcement is a later commit, and the README says so in the Limits section rather than
+letting the diagram imply otherwise.
+
+One more thing came out of this, and it is the part I would keep: both repositories were green while
+the contract between them was untested. The registry tested itself with a `TestClient`; the runner
+tested itself against a hand-rolled fake registry; the new endpoint shipped with no production caller
+at all. `tests/e2e/test_runner_registry.py` now runs the real CLI against a real registry and a real
+stdio MCP server, and a separate CI job clones both repositories to do it — because "each side passes
+its own tests" is not a statement about the seam.
+
+## 9. What is still missing
+
+- **Load is measured, not soaked.** The k6 script runs in CI on every push (137.9 req/s at 40 VUs,
+  p95 400 ms), but a two-minute job is not a soak; nothing here ran for hours under sustained load.
 - **The S3 artifact store is tested against a fake client.** It works, and it is not proven against a
   bucket under latency and partial failures.
 - **Multi-region is configuration, not a design.** Region failover exists; read replicas and a
   documented failover runbook do not.
 - **Freeze depends on cooperation.** A process that does not call the SDK is outside the contract;
   the answer to that is network policy, not more manifest.
+- **An MCP server is recorded, not enforced.** Nothing yet refuses an agent whose tool points at a
+  revoked server, and a re-registered server can present a new fingerprint unnoticed.
+- **The npm package is not published.** `@agent-registry/sdk` is built and tested; publishing needs an
+  org and a granular token that only the account owner can create.
 
 ## The one-sentence version
 
@@ -146,7 +194,7 @@ was learned by watching the cheaper version fail.
 ```bash
 docker compose up -d db
 uv run python examples/demo.py               # step 6 is the tamper case from section 1
-bash examples/gate_all.sh                    # 3 pass, 4 fail — both are the point
+bash examples/gate_all.sh                    # 3 pass, 5 fail — both are the point
 uv run python examples/runtime_offline.py    # no server: cache fallback, expiry, tamper rejection
 ```
 
