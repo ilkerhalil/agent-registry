@@ -154,8 +154,8 @@ pip install docket-runner     # run an agent under a grant
 pip install docket-evalkit    # produce the eval evidence the gate accepts
 ```
 
-Verified from a clean virtualenv, `0.1.0` for all three. The tag order, the trusted-publisher setup
-and the failure modes are in [docs/publishing.md](docs/publishing.md).
+Verified from a clean virtualenv, `0.1.1` for all three, each with five links on its index page. The tag order, the trusted-publisher setup
+and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
 The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
 `agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`

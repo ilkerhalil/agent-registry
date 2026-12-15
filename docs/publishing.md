@@ -1,13 +1,14 @@
 # Publishing docket to PyPI
 
-Four distributions, one order. The three libraries are on the index at `0.1.0`; `docket-server` is
+Four distributions, one order. The three libraries are on the index at `0.1.1` (0.1.1 was metadata only: project links,
+classifiers, changelog); `docket-server` is
 deliberately not (it needs a database and a signing key, so it ships as an image, not a wheel).
 
 | Distribution | Repository | Import | CLI | Version |
 |---|---|---|---|---|
-| `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.1.0 |
-| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.0 |
-| `docket-evalkit` | `evalkit` | `docket_evalkit` | `docket-evalkit` | 0.1.0 |
+| `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.1.1 |
+| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.1 |
+| `docket-evalkit` | `evalkit` | `docket_evalkit` | `docket-evalkit` | 0.1.1 |
 | `docket-server` | `agent-registry` | `agent_registry` | `docket` | 0.2.0 |
 
 The repositories keep their original names; only the distributions are `docket-*`. PyPI normalises
@@ -34,7 +35,7 @@ publisher*:
 - Workflow name: `publish.yml`
 - Environment name: `pypi`
 
-Shipped: `docket-sdk`, `docket-runner` and `docket-evalkit` `0.1.0` are on the index, published by
+Shipped: `docket-sdk`, `docket-runner` and `docket-evalkit` are on the index (`0.1.0`, then `0.1.1`), published by
 tag from the three repositories. The pending publishers converted into normal trusted publishers on
 first use, so the next release needs **no PyPI form at all** — bump `version` in `pyproject.toml`,
 commit, tag, push:
