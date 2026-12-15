@@ -58,6 +58,22 @@ class ToolIn(BaseModel):
     # Onay: şema hash'i ve aracın istediği kapsamlar. Verilmezse önceki onay korunur.
     schema_hash: str | None = Field(default=None, min_length=8)
     required_scopes: list[str] | None = None
+    # Hangi MCP sunucusu sunuyor; verilirse kayıtlı olmak zorunda.
+    server: str | None = None
+
+
+class McpServerIn(BaseModel):
+    transport: str = "http"
+    endpoint: str = Field(min_length=1)
+    fingerprint: str | None = None
+
+
+class ToolObservationIn(BaseModel):
+    """Runtime'ın gördüğü şema: hash + sunucu kimliği. `schema_hash` zorunlu."""
+
+    schema_hash: str = Field(min_length=8)
+    server: str | None = None
+    fingerprint: str | None = None
 
 
 class ModelIn(BaseModel):

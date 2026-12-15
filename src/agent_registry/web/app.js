@@ -767,6 +767,43 @@ async function viewCatalogs(main) {
   const impactOut = el("div", { style: "margin-top:18px" });
   let kind = "tools";
 
+  const showObservations = async (name) => {
+    clear(impactOut);
+    try {
+      const body = await api(
+        `/v1/catalogs/tools/${encodeURIComponent(name)}/observations${qs({ tenant: state.tenant })}`,
+      );
+      const rows = body.observations || [];
+      impactOut.append(el("div", { class: "card" },
+        el("div", { class: "section-head" },
+          el("h2", { text: `Schema history · ${body.tool}` }),
+          body.drifted ? chip("drift", "frozen") : chip("matches the approval", "active"),
+        ),
+        el("dl", { class: "kv" },
+          el("dt", { text: "approved" }), el("dd", {}, el("code", { style: "white-space:normal", text: body.approved_hash || "—" })),
+          el("dt", { text: "last seen" }), el("dd", {}, el("code", { style: "white-space:normal", text: body.observed_hash || "—" })),
+        ),
+        rows.length
+          ? el("div", { class: "table-wrap", style: "margin-top:12px" }, buildTable(
+              ["When", "Schema", "Server", "Reported by"],
+              rows.map((row) => [
+                fmtTime(row.observed_at),
+                el("code", { text: shortHash(row.schema_hash) }),
+                row.server ? el("code", { text: row.server }) : "—",
+                row.observed_by || "—",
+              ]),
+              "",
+            ))
+          : el("div", { class: "empty", text: "No runtime has reported this tool's schema yet." }),
+        el("p", { class: "note", style: "margin-top:10px", text:
+          "A runtime reports the hash it read from the MCP server. When it stops matching the approved " +
+          "schema the row above turns red and an audit event records both hashes." }),
+      ));
+    } catch (err) {
+      impactOut.append(errorCard(err));
+    }
+  };
+
   const showImpact = async (name) => {
     clear(impactOut);
     try {
@@ -794,6 +831,23 @@ async function viewCatalogs(main) {
     clear(out);
     clear(impactOut);
     try {
+      if (kind === "servers") {
+        const body = await api(`/v1/catalogs/servers${qs({ tenant: state.tenant })}`);
+        const servers = body.servers || [];
+        out.append(el("div", { class: "table-wrap" }, buildTable(
+          ["Server", "Transport", "Endpoint", "Fingerprint", "Status", "Tools"],
+          servers.map((row) => [
+            el("code", { text: row.name }),
+            row.transport,
+            el("code", { style: "white-space:normal", text: row.endpoint }),
+            row.fingerprint ? el("code", { text: row.fingerprint }) : "—",
+            chip(row.status, row.status === "approved" ? "active" : "frozen"),
+            String(row.tools ?? 0),
+          ]),
+          "No MCP servers registered. A tool that names a server must be registered here first.",
+        )));
+        return;
+      }
       const body = await api(`/v1/catalogs/${kind}${qs({ tenant: state.tenant })}`);
       // API listeyi {"tools": [...]} / {"models": [...]} olarak sarar.
       const rows = body[kind] || [];
@@ -804,7 +858,7 @@ async function viewCatalogs(main) {
       }
       const table = kind === "tools"
         ? buildTable(
-            ["Tool", "Owner", "Required scopes", "Schema", "Impact"],
+            ["Tool", "Owner", "Required scopes", "Approved", "Observed", "Impact"],
             rows.map((row) => [
               el("code", { text: row.name }),
               row.owner || "—",
@@ -812,7 +866,16 @@ async function viewCatalogs(main) {
                 ? el("code", { text: (row.required_scopes || []).join(", ") })
                 : "—",
               row.schema_hash ? el("code", { text: shortHash(row.schema_hash) }) : "—",
-              el("button", { class: "btn", text: "Who uses it", onclick: () => showImpact(row.name) }),
+              row.observed_hash
+                ? el("div", { style: "display:flex;gap:6px;align-items:center" },
+                    el("code", { text: shortHash(row.observed_hash) }),
+                    row.drift ? chip("drift", "frozen") : null,
+                  )
+                : "—",
+              el("div", { style: "display:flex;gap:6px" },
+                el("button", { class: "btn", text: "Who uses it", onclick: () => showImpact(row.name) }),
+                el("button", { class: "btn", text: "Schema", onclick: () => showObservations(row.name) }),
+              ),
             ]),
             "No tools in the catalogue.",
           )
@@ -832,10 +895,17 @@ async function viewCatalogs(main) {
     }
   };
 
-  const segment = el("div", { class: "toolbar" },
-    el("button", { class: "btn primary", text: "Tools", onclick: () => { if (kind !== "tools") { kind = "tools"; load(); } } }),
-    el("button", { class: "btn", text: "Models", onclick: () => { if (kind !== "models") { kind = "models"; load(); } } }),
-  );
+  const segments = { tools: null, models: null, servers: null };
+  const paintSegments = () => {
+    for (const [key, button] of Object.entries(segments)) {
+      button.className = key === kind ? "btn primary" : "btn";
+    }
+  };
+  const pick = (next) => { if (kind !== next) { kind = next; paintSegments(); load(); } };
+  segments.tools = el("button", { class: "btn primary", text: "Tools", onclick: () => pick("tools") });
+  segments.models = el("button", { class: "btn", text: "Models", onclick: () => pick("models") });
+  segments.servers = el("button", { class: "btn", text: "MCP servers", onclick: () => pick("servers") });
+  const segment = el("div", { class: "toolbar" }, segments.tools, segments.models, segments.servers);
 
   main.append(segment, out, impactOut);
   await load();

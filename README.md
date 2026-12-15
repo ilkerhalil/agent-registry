@@ -476,6 +476,11 @@ PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
 GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + global)
 GET  /v1/catalogs/{kind}/{name}/impact         which active agents use it
 PUT  /v1/catalogs/tools/{name}/approval        approve a tool schema hash
+PUT  /v1/catalogs/servers/{name}?tenant=       register an MCP server: transport, endpoint, fingerprint
+GET  /v1/catalogs/servers|servers/{name}       servers, their status, the tools pointing at them
+DELETE /v1/catalogs/servers/{name}?tenant=     revoke it (security)
+POST /v1/catalogs/tools/{name}/observations    a runtime reports the schema hash it read
+GET  /v1/catalogs/tools/{name}/observations    that history, and whether it drifts from the approval
 PUT  /v1/policies/{name}?tenant=               policy-as-code rules (security)
 GET  /v1/policies?tenant=                      active policies
 GET  /v1/spend?tenant=&since=&until=           cost per agent and model (security/publisher)
@@ -493,7 +498,7 @@ GET  /healthz                                  liveness
 GET  /readyz                                   readiness (database ping)
 ```
 
-### The UI — the four questions, on one page
+### The UI — the questions, one screen each
 
 `/ui` is a static page served by this same process: no build step, no dependency, no data of its own.
 It calls the API with the key you paste, keeps that key in the tab's session storage, and renders
@@ -508,6 +513,8 @@ nothing it cannot read with that key's roles.
 | Frozen | what is stopped right now, why, and by whom — with the switch to lift it |
 | Refusals | why a request was refused, field by field, from the stored decision record |
 | Audit | what happened, in order, from the append-only ledger |
+| Transparency | the signed Merkle root, and one audit row's inclusion proof — verified in the browser |
+| Catalogues | tools and models, what depends on them, and which MCP server serves a tool |
 | Spend | cost per agent and per model, from the run attestations |
 
 ![Agent detail: active version, scopes, versions, deployments, promotions](docs/screenshots/agent.png)
@@ -540,6 +547,45 @@ acme/claim-triage-runner-e2e  running
 `--json` prints the same object the UI reads, versions included.
 
 ![Refusals: every 4xx with its decision id and detail](docs/screenshots/refusals.png)
+
+### MCP: the tool, the server, and the schema that drifted
+
+A tool catalogue entry is an approval, and an approval is now three facts: which schema is approved
+(`schema_hash`), what that schema may reach (`required_scopes`, refused with `422
+approval_incomplete` when an approval names a schema and no scopes), and which MCP server serves it
+(`server`, refused with `422 unknown_server` when that server was never registered).
+
+The registry keeps the server as an object of its own — transport, endpoint, fingerprint — because
+"which process is this tool actually coming from" used to live only in the runtime's `mcp.lock.json`,
+in someone's Git checkout:
+
+```
+$ curl -X PUT "$REGISTRY/v1/catalogs/servers/policy-mcp?tenant=denizbank" \
+       -H "Authorization: Bearer $PUBLISHER_KEY" -H 'Content-Type: application/json' \
+       -d '{"transport":"http","endpoint":"https://mcp.internal/policy","fingerprint":"fp-policy-1"}'
+PUT  /v1/catalogs/servers/policy-mcp   {"transport":"http","endpoint":"https://mcp.internal/policy","fingerprint":"fp-policy-1"}
+PUT  /v1/catalogs/tools/policy_lookup  {"owner":"platform","server":"policy-mcp","schema_hash":"sha256:…","required_scopes":[]}
+GET  /v1/catalogs/servers              → the server, its status, and how many tools point at it
+```
+
+And a runtime can report what it actually read, which is what turns drift from a lock-write-time
+discovery into an event:
+
+```
+POST /v1/catalogs/tools/policy_lookup/observations
+{"schema_hash":"sha256:…","server":"policy-mcp","fingerprint":"fp-policy-1"}
+→ {"approved": false, "drifted": true, "approved_hash": "sha256:…", "observed": {...}}
+```
+
+![Catalogs: the approved schema, what a runtime saw, and the drift badge](docs/screenshots/ui-catalogs.png)
+
+When the reported hash differs from the approved one the response says `drifted`, an audit event
+(`tool.schema_drift`) records both hashes and fires any webhook subscribed to it, and the tool list
+carries `drift: true` so the UI can show it without a second round-trip. Matching observations are
+recorded too — "nobody has looked" and "it looked fine an hour ago" are different states, and only
+one of them is reassuring.
+
+![Schema history for one tool: which server reported which hash, and when](docs/screenshots/ui-schema-drift.png)
 
 ### Runtime side
 
@@ -702,7 +748,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 452 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 473 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -751,7 +797,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          452 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          473 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result

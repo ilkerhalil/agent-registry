@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+WEB = Path(__file__).resolve().parents[1] / "src" / "agent_registry" / "web"
+
 
 def test_ui_serves_the_page(client):
     response = client.get("/ui")
@@ -104,3 +106,13 @@ def test_the_transparency_tab_verifies_in_the_browser(anon_client):
     assert "Check inclusion" in script
     # Sunucudan gelen kanıt katlanır, sonra kökle karşılaştırılır.
     assert "body.root_hash" in script
+
+
+def test_the_catalogs_view_can_show_where_a_tool_comes_from():
+    """Sunucu ve şema gözlemi ekranda: rozet, geçmiş ve 'kim bildirdi' olmadan drift görünmez."""
+    source = (WEB / "app.js").read_text(encoding="utf-8")
+
+    assert "/v1/catalogs/servers" in source
+    assert "/observations" in source
+    assert "Schema history" in source
+    assert 'text: "MCP servers"' in source

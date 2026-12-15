@@ -26,6 +26,10 @@ from .lifecycle import (
     rollback_version,
     transition,
 )
+from .mcp_servers import revoke_server as revoke_mcp_server
+from .mcp_servers import server_detail, servers
+from .mcp_servers import upsert_server as upsert_mcp_server
+from .observations import observations, record_observation
 from .policies import list_policies, upsert_policy
 from .registry import (
     create_version,
@@ -61,6 +65,12 @@ __all__ = [
     "inventory_page",
     "list_policies",
     "list_webhooks",
+    "observations",
+    "revoke_mcp_server",
+    "server_detail",
+    "servers",
+    "record_observation",
+    "upsert_mcp_server",
     "load_catalog_data",
     "promote_version",
     "promotion_context",

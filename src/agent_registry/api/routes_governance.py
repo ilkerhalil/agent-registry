@@ -6,7 +6,15 @@ from .. import service, store
 from ..auth import require_role
 from ..service import RegistryError
 from .deps import PrincipalDep, catalog_tenant
-from .schemas import ModelIn, PolicyIn, TeamIn, ToolIn, WebhookIn
+from .schemas import (
+    McpServerIn,
+    ModelIn,
+    PolicyIn,
+    TeamIn,
+    ToolIn,
+    ToolObservationIn,
+    WebhookIn,
+)
 
 router = APIRouter()
 
@@ -19,7 +27,23 @@ def upsert_tool(
     tenant: str | None = Query(default=None),
 ):
     require_role(principal, "publisher", "security")
+    if body.schema_hash and body.required_scopes is None:
+        # Onay, şemayı sabitlemekle bitmiyor: aracın neye eriştiğini de söylemek zorunda.
+        # Sessiz bir onay, kapının o aracı "bedava" saymasına yol açıyordu.
+        raise RegistryError(
+            "an approval must declare what the tool needs; send required_scopes: [] "
+            "when it needs none",
+            status=422,
+            code="approval_incomplete",
+        )
     target = catalog_tenant(principal, tenant)
+    if body.server and store.get_server(target, body.server) is None:
+        raise RegistryError(
+            f"MCP server {body.server!r} is not registered; register it first "
+            "(PUT /v1/catalogs/servers/{name})",
+            status=422,
+            code="unknown_server",
+        )
     store.upsert_tool(
         target,
         name,
@@ -27,6 +51,7 @@ def upsert_tool(
         body.description,
         schema_hash=body.schema_hash,
         required_scopes=body.required_scopes,
+        server=body.server,
     )
     store.insert_audit(
         actor=principal.actor,
@@ -38,6 +63,7 @@ def upsert_tool(
             "tenant": target,
             "schema_hash": body.schema_hash,
             "required_scopes": body.required_scopes,
+            "server": body.server,
         },
     )
     return {
@@ -47,7 +73,40 @@ def upsert_tool(
         "description": body.description,
         "schema_hash": body.schema_hash,
         "required_scopes": body.required_scopes,
+        "server": body.server,
     }
+
+
+@router.post("/v1/catalogs/tools/{name}/observations", status_code=201)
+def record_tool_observation(
+    name: str,
+    body: ToolObservationIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    """Runtime, sunucudan okuduğu şema hash'ini bildirir; onaydan ayrıksa drift yazılır."""
+    require_role(principal, "runtime", "publisher", "security")
+    target = catalog_tenant(principal, tenant)
+    return service.record_observation(
+        target,
+        name,
+        body.schema_hash,
+        actor=principal.actor,
+        server=body.server,
+        fingerprint=body.fingerprint,
+    )
+
+
+@router.get("/v1/catalogs/tools/{name}/observations")
+def list_tool_observations(
+    name: str,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=200),
+):
+    require_role(principal, "publisher", "security")
+    target = catalog_tenant(principal, tenant)
+    return service.observations(target, name, limit)
 
 
 @router.delete("/v1/catalogs/tools/{name}/approval")
@@ -201,3 +260,50 @@ def catalog_impact(
         "tenant": target,
         "agents": store.agent_versions_using(kind, name, target),
     }
+
+
+@router.put("/v1/catalogs/servers/{name}")
+def upsert_mcp_server(
+    name: str,
+    body: McpServerIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    """MCP sunucusunu kaydeder: taşıma, uç ve parmak izi denetim iziyle birlikte."""
+    require_role(principal, "publisher", "security")
+    target = catalog_tenant(principal, tenant)
+    return service.upsert_mcp_server(
+        target,
+        name,
+        transport=body.transport,
+        endpoint=body.endpoint,
+        fingerprint=body.fingerprint,
+        actor=principal.actor,
+    )
+
+
+@router.get("/v1/catalogs/servers")
+def list_mcp_servers(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
+    return service.servers(catalog_tenant(principal, tenant))
+
+
+@router.get("/v1/catalogs/servers/{name}")
+def get_mcp_server(
+    name: str,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "publisher", "security")
+    return service.server_detail(catalog_tenant(principal, tenant), name)
+
+
+@router.delete("/v1/catalogs/servers/{name}")
+def revoke_mcp_server(
+    name: str,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    require_role(principal, "security")
+    target = catalog_tenant(principal, tenant)
+    return service.revoke_mcp_server(target, name, actor=principal.actor)

@@ -14,7 +14,8 @@ def _approve(client, name: str, *, schema_hash: str | None = HASH, scopes=None):
     body = {"owner": "platform", "description": "search"}
     if schema_hash is not None:
         body["schema_hash"] = schema_hash
-    if scopes is not None:
+        body["required_scopes"] = [] if scopes is None else scopes
+    elif scopes is not None:
         body["required_scopes"] = scopes
     return client.put(f"/v1/catalogs/tools/{name}", json=body)
 
@@ -84,3 +85,33 @@ def test_short_schema_hashes_are_rejected(client):
         ).status_code
         == 422
     )
+
+
+def test_an_approval_that_says_nothing_about_access_is_refused(client):
+    """Şema onaylanıp kapsam söylenmezse onay yarımdır; kapı onu 'bedava' saymamalı."""
+    response = client.put(
+        "/v1/catalogs/tools/kb.search",
+        json={"owner": "platform", "schema_hash": HASH},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "approval_incomplete"
+    # Onay yazılmadı: kayıt yarım kalmış bir onayla açıkta durmuyor.
+    entry = {t["name"]: t for t in client.get("/v1/catalogs/tools").json()["tools"]}
+    assert "kb.search" not in entry
+
+
+def test_a_tool_that_needs_nothing_may_say_so(client):
+    assert _approve(client, "policy_lookup", scopes=[]).status_code == 200
+
+    entry = {t["name"]: t for t in client.get("/v1/catalogs/tools").json()["tools"]}[
+        "policy_lookup"
+    ]
+    assert entry["required_scopes"] == []
+
+
+def test_registration_without_an_approval_still_works(client):
+    """Kataloğa kaydetmek onaylamak değil; şema hash'i yokken kapsam da sorulmaz."""
+    response = client.put("/v1/catalogs/tools/pending_tool", json={"owner": "platform"})
+
+    assert response.status_code == 200

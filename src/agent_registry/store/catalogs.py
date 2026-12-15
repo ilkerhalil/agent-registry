@@ -15,6 +15,7 @@ def upsert_tool(
     *,
     schema_hash: str | None = None,
     required_scopes: list[str] | None = None,
+    server: str | None = None,
 ) -> None:
     """Sahip/açıklama her zaman yazılır; onay alanları yalnızca verilirse değişir.
 
@@ -24,15 +25,16 @@ def upsert_tool(
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO tool_catalog
-                   (tenant, name, owner, description, schema_hash, required_scopes)
-               VALUES (%s, %s, %s, %s, %s, %s)
+                   (tenant, name, owner, description, schema_hash, required_scopes, server)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (tenant, name) DO UPDATE
                  SET owner = EXCLUDED.owner,
                      description = EXCLUDED.description,
                      schema_hash = COALESCE(EXCLUDED.schema_hash, tool_catalog.schema_hash),
                      required_scopes = COALESCE(
                          EXCLUDED.required_scopes, tool_catalog.required_scopes
-                     )""",
+                     ),
+                     server = COALESCE(EXCLUDED.server, tool_catalog.server)""",
             (
                 tenant,
                 name,
@@ -40,6 +42,7 @@ def upsert_tool(
                 description,
                 schema_hash,
                 Jsonb(required_scopes) if required_scopes is not None else None,
+                server,
             ),
         )
 
@@ -57,16 +60,39 @@ def clear_tool_approval(tenant: str, name: str) -> bool:
 
 
 def list_tools(tenant: str | None = None) -> list[dict]:
-    """Kiracıya özel + global araçlar; aynı adda kiracı kaydı globali gölgeler."""
-    columns = "name, owner, description, tenant, schema_hash, required_scopes"
+    """Kiracıya özel + global araçlar; aynı adda kiracı kaydı globali gölgeler.
+
+    Son şema gözlemi (`observed_hash`, `observed_at`, `fingerprint`) kayda eklenir: onaylı
+    hash ile canlı sunucunun sunduğu hash ayrıştığında `drift` TRUE döner, yani kayma
+    arayüzde ve katalog okumasında görünür — bir sonraki kilidin yazılmasını beklemez.
+    """
+    columns = "t.name, t.owner, t.description, t.tenant, t.schema_hash, t.required_scopes, t.server"
+    latest = """LEFT JOIN LATERAL (
+                   SELECT o.schema_hash, o.observed_at, o.fingerprint,
+                          o.server AS observed_server
+                     FROM tool_observation o
+                    WHERE o.tenant = t.tenant AND o.tool = t.name
+                    ORDER BY o.observed_at DESC
+                    LIMIT 1
+                 ) obs ON TRUE"""
+    drift = """(obs.schema_hash IS NOT NULL AND t.schema_hash IS NOT NULL
+                AND obs.schema_hash <> t.schema_hash) AS drift"""
     if tenant and tenant != "*":
-        sql = f"""SELECT DISTINCT ON (name) {columns}
-                   FROM tool_catalog
-                  WHERE tenant IN ('*', %s)
-                  ORDER BY name, (tenant = %s) DESC"""
+        sql = f"""SELECT DISTINCT ON (t.name) {columns},
+                         obs.schema_hash AS observed_hash, obs.observed_at,
+                         obs.fingerprint, obs.observed_server, {drift}
+                    FROM tool_catalog t
+                    {latest}
+                   WHERE t.tenant IN ('*', %s)
+                   ORDER BY t.name, (t.tenant = %s) DESC"""
         params: tuple = (tenant, tenant)
     else:
-        sql = f"SELECT {columns} FROM tool_catalog WHERE tenant = '*' ORDER BY name"
+        sql = f"""SELECT {columns}, obs.schema_hash AS observed_hash, obs.observed_at,
+                         obs.fingerprint, obs.observed_server, {drift}
+                    FROM tool_catalog t
+                    {latest}
+                   WHERE t.tenant = '*'
+                   ORDER BY t.name"""
         params = ()
     with connection() as conn, conn.cursor() as cur:
         cur.execute(sql, params)
@@ -156,3 +182,49 @@ def agent_versions_using(kind: str, value: str, tenant: str | None = None) -> li
             params,
         )
         return cur.fetchall()
+
+
+def insert_tool_observation(
+    tenant: str,
+    tool: str,
+    schema_hash: str,
+    *,
+    server: str | None = None,
+    fingerprint: str | None = None,
+    observed_by: str | None = None,
+) -> dict:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO tool_observation
+                   (tenant, tool, schema_hash, server, fingerprint, observed_by)
+               VALUES (%s, %s, %s, %s, %s, %s)
+               RETURNING id, tenant, tool, schema_hash, server, fingerprint,
+                         observed_by, observed_at""",
+            (tenant, tool, schema_hash, server, fingerprint, observed_by),
+        )
+        return cur.fetchone()
+
+
+def tool_observations(tenant: str, tool: str, limit: int = 20) -> list[dict]:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, schema_hash, server, fingerprint, observed_by, observed_at
+                 FROM tool_observation
+                WHERE tenant = %s AND tool = %s
+                ORDER BY observed_at DESC, id DESC
+                LIMIT %s""",
+            (tenant, tool, limit),
+        )
+        return cur.fetchall()
+
+
+def get_tool(tenant: str, name: str) -> dict | None:
+    """Tek araç kaydı — onaylı hash ile karşılaştırmak için."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT name, tenant, schema_hash, required_scopes FROM tool_catalog "
+            "WHERE name = %s AND tenant IN ('*', %s) "
+            "ORDER BY (tenant = %s) DESC LIMIT 1",
+            (name, tenant, tenant),
+        )
+        return cur.fetchone()
