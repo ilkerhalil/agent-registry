@@ -1,12 +1,51 @@
 {
   "name": "@agent-registry/sdk",
   "version": "0.1.0",
-  "private": true,
+  "description": "Verify signed resolve responses from the docket agent registry: manifest hash, HMAC signature, expiry, identity and the scope grant. No dependencies.",
+  "license": "MIT",
   "type": "module",
-  "exports": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ilkerhalil/agent-registry.git",
+    "directory": "sdk/typescript"
+  },
+  "homepage": "https://ilkerhalil.github.io/agentic-framework-talk/",
+  "bugs": {
+    "url": "https://github.com/ilkerhalil/agent-registry/issues"
+  },
+  "keywords": [
+    "agent-registry",
+    "agent-governance",
+    "manifest",
+    "signing",
+    "hmac",
+    "resolve",
+    "llm"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --experimental-strip-types --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "prepublishOnly": "npm run build && npm test"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

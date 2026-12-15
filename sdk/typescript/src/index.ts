@@ -51,9 +51,41 @@ function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+/**
+ * Python'un `repr(float)` biçimi — ama yalnız tam sayı olmayan değerler için.
+ *
+ * Kanonik JSON Python tarafında `json.dumps` ile üretiliyor. JS'te tek bir sayı
+ * tipi olduğu için iki yönlü bir uyum sorunu var:
+ *   - `2500` (Python int) → "2500" istenir; `toFixed(1)` "2500.0" yazar ve hash kayar.
+ *   - `1e-7` (Python float) → "1e-07" istenir; `String` "1e-7" yazar.
+ * Bu yüzden tam sayılar olduğu gibi, küçük/büyük ondalıklar Python'un eşikleriyle
+ * (|x| < 1e-4 veya >= 1e16 → üs, en az iki hane) yazılır.
+ *
+ * Kalan tek belirsizlik: bütün değerli bir *float* alan (`budget_usd_per_task: 1.0`).
+ * JSON'da bu bilgi kaybolur; kesin sonuç için `manifestHashFromText` kullanın.
+ */
+function pythonNumber(value: number): string {
+  if (Number.isNaN(value)) return "NaN";
+  if (value === Infinity) return "Infinity";
+  if (value === -Infinity) return "-Infinity";
+  if (Number.isInteger(value)) return String(value);
+
+  const magnitude = Math.abs(value);
+  if (magnitude !== 0 && (magnitude < 1e-4 || magnitude >= 1e16)) {
+    const [mantissa, exponent = "+0"] = value.toExponential().split("e");
+    const sign = exponent.startsWith("-") ? "-" : "+";
+    const digits = exponent.replace(/^[+-]/, "").padStart(2, "0");
+    return `${mantissa}e${sign}${digits}`;
+  }
+  return String(value);
+}
+
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  }
+  if (typeof value === "number") {
+    return pythonNumber(value);
   }
   if (value !== null && typeof value === "object") {
     const record = value as Record<string, unknown>;
@@ -196,7 +228,198 @@ function sameSet(left: string[] = [], right: string[] = []): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
+type JsonNode =
+  | { kind: "object"; entries: [string, JsonNode][] }
+  | { kind: "array"; items: JsonNode[] }
+  | { kind: "string"; value: string }
+  | { kind: "number"; raw: string }
+  | { kind: "literal"; raw: string };
+
+/**
+ * JSON metnini, sayı literallerini **koruyarak** ayrıştırır.
+ *
+ * Registry manifestoyu Python'da `json.dumps` ile hash'liyor: orada `2500` bir int,
+ * `1.0` bir float ve metinde tam olarak böyle duruyor. `JSON.parse` her ikisini de
+ * aynı JS sayısına çevirdiği için int/float ayrımı kaybolur; bu yüzden hash'i ham
+ * metinden, sayıyı yeniden biçimlendirmeden hesaplamak tek kesin yol.
+ * (Girdi registry'den geldiği için literal zaten Python'un `repr`'i.)
+ */
+function parseJsonNode(text: string): JsonNode {
+  let index = 0;
+
+  function skipWhitespace(): void {
+    while (index < text.length && /\s/.test(text[index] as string)) index += 1;
+  }
+
+  function parseValue(): JsonNode {
+    skipWhitespace();
+    const char = text[index];
+    if (char === "{") return parseObject();
+    if (char === "[") return parseArray();
+    if (char === '"') return { kind: "string", value: parseString() };
+    const rest = text.slice(index);
+    const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(rest);
+    if (number) {
+      index += number[0].length;
+      return { kind: "number", raw: number[0] };
+    }
+    for (const literal of ["true", "false", "null"]) {
+      if (rest.startsWith(literal)) {
+        index += literal.length;
+        return { kind: "literal", raw: literal };
+      }
+    }
+    throw new Error(`cannot parse json at offset ${index}`);
+  }
+
+  function parseString(): string {
+    const start = index;
+    index += 1;
+    while (index < text.length) {
+      const char = text[index];
+      if (char === "\\") {
+        index += 2;
+        continue;
+      }
+      if (char === '"') {
+        index += 1;
+        return JSON.parse(text.slice(start, index)) as string;
+      }
+      index += 1;
+    }
+    throw new Error("unterminated string in json");
+  }
+
+  function parseObject(): JsonNode {
+    index += 1;
+    const entries: [string, JsonNode][] = [];
+    skipWhitespace();
+    if (text[index] === "}") {
+      index += 1;
+      return { kind: "object", entries };
+    }
+    for (;;) {
+      skipWhitespace();
+      const key = parseString();
+      skipWhitespace();
+      if (text[index] !== ":") throw new Error(`expected ':' at offset ${index}`);
+      index += 1;
+      entries.push([key, parseValue()]);
+      skipWhitespace();
+      if (text[index] === ",") {
+        index += 1;
+        continue;
+      }
+      if (text[index] === "}") {
+        index += 1;
+        return { kind: "object", entries };
+      }
+      throw new Error(`expected ',' or '}' at offset ${index}`);
+    }
+  }
+
+  function parseArray(): JsonNode {
+    index += 1;
+    const items: JsonNode[] = [];
+    skipWhitespace();
+    if (text[index] === "]") {
+      index += 1;
+      return { kind: "array", items };
+    }
+    for (;;) {
+      items.push(parseValue());
+      skipWhitespace();
+      if (text[index] === ",") {
+        index += 1;
+        continue;
+      }
+      if (text[index] === "]") {
+        index += 1;
+        return { kind: "array", items };
+      }
+      throw new Error(`expected ',' or ']' at offset ${index}`);
+    }
+  }
+
+  const node = parseValue();
+  skipWhitespace();
+  if (index !== text.length) throw new Error("trailing data after json value");
+  return node;
+}
+
+function canonicalNode(node: JsonNode): string {
+  switch (node.kind) {
+    case "array":
+      return `[${node.items.map((item) => canonicalNode(item)).join(",")}]`;
+    case "object": {
+      const entries = node.entries
+        .filter(([, value]) => !(value.kind === "literal" && value.raw === "null"))
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+      return `{${entries
+        .map(([key, value]) => `${JSON.stringify(key)}:${canonicalNode(value)}`)
+        .join(",")}}`;
+    }
+    case "string":
+      return JSON.stringify(node.value);
+    default:
+      return node.raw;
+  }
+}
+
+/** Registry'den gelen metnin kanonik hâli (Python `json.dumps(sort_keys, ensure_ascii=False, exclude_none)`). */
+export function canonicalJsonFromText(text: string): string {
+  return canonicalNode(parseJsonNode(text));
+}
+
+/** Manifest hash'i ham yanıt metninden — int/float ayrımı korunur. */
+export function manifestHashFromText(text: string): string {
+  return `sha256:${sha256Hex(canonicalJsonFromText(text))}`;
+}
+
+/** `manifest` alanının ham metnini, üst seviye JSON'dan çıkarır. */
+function manifestText(text: string): string {
+  const node = parseJsonNode(text);
+  if (node.kind !== "object") throw new Error("resolve response is not an object");
+  for (let position = 0; position < node.entries.length; position += 1) {
+    if (node.entries[position]?.[0] === "manifest" && node.entries[position]?.[1].kind === "object") {
+      return canonicalNode(node.entries[position]![1]);
+    }
+  }
+  throw new Error("resolve response has no manifest");
+}
+
+/**
+ * Yanıtı **ham metinden** doğrular: manifest hash'i literallere dokunmadan,
+ * Python tarafının ürettiği baytlarla aynı biçimde hesaplanır.
+ * `verifyEnvelope` ile aynı kontrolleri yapar; farkı yalnız hash kaynağıdır.
+ */
+export function verifyEnvelopeText(
+  text: string,
+  key: string,
+  expected: ExpectedIdentity,
+): ResolvedAgent {
+  const envelope = JSON.parse(text) as ResolveEnvelope;
+  const expectedHash = `sha256:${sha256Hex(manifestText(text))}`;
+  if (expectedHash !== envelope.manifest_hash) {
+    throw new Error("manifest hash does not match the hash in the response");
+  }
+  // Hash kontrolü metinden yapıldı; gövde imzası yanıttaki `manifest_hash` ile doğrulanır.
+  return verifyCore(envelope, key, expected);
+}
+
+/** Yanıtı nesne olarak doğrular; hash, JS sayı biçimiyle yeniden hesaplanır. */
 export function verifyEnvelope(
+  envelope: ResolveEnvelope,
+  key: string,
+  expected: ExpectedIdentity,
+): ResolvedAgent {
+  if (manifestHash(envelope.manifest) !== envelope.manifest_hash) {
+    throw new Error("manifest hash does not match the hash in the response");
+  }
+  return verifyCore(envelope, key, expected);
+}
+
+function verifyCore(
   envelope: ResolveEnvelope,
   key: string,
   expected: ExpectedIdentity,
@@ -208,9 +431,6 @@ export function verifyEnvelope(
     (envelope.region ?? "default") !== (expected.region ?? "default")
   ) {
     throw new Error("resolve response does not match the requested identity");
-  }
-  if (manifestHash(envelope.manifest) !== envelope.manifest_hash) {
-    throw new Error("manifest hash does not match the hash in the response");
   }
   const manifest = envelope.manifest as {
     agent?: string;
@@ -299,8 +519,9 @@ export class AgentRegistryClient {
     if (!response.ok) {
       throw new Error(`registry ${response.status}: ${await response.text()}`);
     }
-    const envelope = (await response.json()) as ResolveEnvelope;
-    return verifyEnvelope(envelope, this.signingKey, {
+    // Ham metni doğrula: int/float ayrımı yalnız metinde korunur.
+    const text = await response.text();
+    return verifyEnvelopeText(text, this.signingKey, {
       agent: name,
       tenant: this.tenant,
       env,

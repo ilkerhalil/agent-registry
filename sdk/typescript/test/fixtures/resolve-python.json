@@ -1,0 +1,54 @@
+{
+  "agent": "claim-triage",
+  "tenant": "denizbank",
+  "version": "2.3.1",
+  "env": "prod",
+  "region": "eu",
+  "manifest": {
+    "agent": "claim-triage",
+    "version": "2.3.1",
+    "owner": "hasar-operasyon",
+    "tenant": "denizbank",
+    "purpose": "Hasar ihbarını branşa ve uzmanlığa yönlendirir",
+    "model_policy": {
+      "primary": "small-classifier",
+      "escalate_to": "large-reasoner",
+      "budget_usd_per_task": 1.0,
+      "max_latency_p95_ms": 2500
+    },
+    "tools": [
+      "policy_lookup",
+      "claim_read",
+      "branch_assign"
+    ],
+    "data_scopes": [
+      "claims:read",
+      "branches:read",
+      "branches:write"
+    ],
+    "evals": {
+      "suite": "claim-triage-v4",
+      "min_success_rate": 0.92,
+      "must_pass": [
+        "regression-core"
+      ]
+    },
+    "human_gate": "tutar > 50.000 TL ise onay",
+    "sla": {
+      "availability": 99.5,
+      "fallback": "insan kuyrugu"
+    }
+  },
+  "manifest_hash": "sha256:7da34de83efd9bc9730c170cee4f0a53c712978facc09f1ae2154f1a0d54ca54",
+  "signature": "hmac-sha256:k1:4a04a9d975da04b71b3c52575f3df93b9c4a15f4e94bc69a08f818024731d6f8",
+  "expires_at": "2099-01-01T00:00:00+00:00",
+  "grant": {
+    "token": "eyJhZ2VudCI6ImNsYWltLXRyaWFnZSIsImF1ZGllbmNlIjpbImJyYW5jaF9hc3NpZ24iLCJjbGFpbV9yZWFkIiwicG9saWN5X2xvb2t1cCJdLCJlbnYiOiJwcm9kIiwiZXhwaXJlc19hdCI6IjIwOTktMDEtMDFUMDA6MDA6MDArMDA6MDAiLCJzY29wZXMiOlsiYnJhbmNoZXM6cmVhZCIsImJyYW5jaGVzOndyaXRlIiwiY2xhaW1zOnJlYWQiXSwidGVuYW50IjoiZGVuaXpiYW5rIiwidmVyc2lvbiI6IjIuMy4xIn0=.hmac-sha256:k1:e68d095d1ef48337b23fadb6e3f55975ef6e3f00b6ccbb898706d5ba11f3cb60",
+    "scopes": [
+      "branches:read",
+      "branches:write",
+      "claims:read"
+    ],
+    "expires_at": "2099-01-01T00:00:00+00:00"
+  }
+}

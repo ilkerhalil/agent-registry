@@ -69,6 +69,10 @@ jobs:
           npm --prefix sdk/typescript ci
           npm --prefix sdk/typescript run typecheck
 
+      # Yayınlanan artefakt `dist/`; derleme kırılırsa npm'e giden paket de kırık olur.
+      - name: TypeScript build (the published artifact)
+        run: npm --prefix sdk/typescript run build
+
       - name: TypeScript SDK tests
         run: node --experimental-strip-types --test sdk/typescript/test/*.test.ts
 
