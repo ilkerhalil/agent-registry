@@ -41,7 +41,7 @@ publisher*:
 - Environment name: `pypi`
 
 Shipped: `docket-sdk` at `0.1.4`, `docket-runner` at `0.1.3`, `docket-evalkit` at `0.1.1`, `docket-server` at
-`0.7.1` — all published by tag from their repositories. The pending publishers converted into normal
+`0.7.2` — all published by tag from their repositories. The pending publishers converted into normal
 trusted publishers on first use, so the next release needs **no PyPI form at all** — bump `version`
 in `pyproject.toml`, commit, push, then tag the same commit:
 

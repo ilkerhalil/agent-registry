@@ -196,7 +196,7 @@ pip install docket-server     # the control plane (docket init-db && docket serv
 ```
 
 Verified from a clean virtualenv: `0.1.4` for the sdk, `0.1.3` for the runner, `0.1.1` for the evalkit,
-`0.6.0` for the server; the server install runs `init-db` (22 migrations), `doctor`, `import-mcp` and
+`0.7.2` for the server; the server install runs `init-db` (24 migrations), `doctor`, `import-mcp` and
 `serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
@@ -824,7 +824,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 587 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 622 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -873,7 +873,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          587 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          622 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result
