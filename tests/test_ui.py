@@ -116,3 +116,15 @@ def test_the_catalogs_view_can_show_where_a_tool_comes_from():
     assert "/observations" in source
     assert "Schema history" in source
     assert 'text: "MCP servers"' in source
+
+
+def test_the_servers_table_tells_pending_apart_from_revoked():
+    """Federasyondan gelen satır `pending`; onu "frozen" diye göstermek yanlış soruyu sordurur.
+
+    Ayrıca `source` kolonu olmadan "bunu kim getirdi" sorusu konsolda cevapsız kalır.
+    """
+    source = (WEB / "app.js").read_text(encoding="utf-8")
+
+    assert '"Source"' in source
+    assert 'row.status === "pending" ? "pending" : "rejected"' in source
+    assert 'row.source ? el("code", { text: row.source }) : "manual"' in source

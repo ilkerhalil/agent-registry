@@ -835,13 +835,18 @@ async function viewCatalogs(main) {
         const body = await api(`/v1/catalogs/servers${qs({ tenant: state.tenant })}`);
         const servers = body.servers || [];
         out.append(el("div", { class: "table-wrap" }, buildTable(
-          ["Server", "Transport", "Endpoint", "Fingerprint", "Status", "Tools"],
+          ["Server", "Transport", "Endpoint", "Fingerprint", "Status", "Source", "Tools"],
           servers.map((row) => [
             el("code", { text: row.name }),
             row.transport,
             el("code", { style: "white-space:normal", text: row.endpoint }),
             row.fingerprint ? el("code", { text: row.fingerprint }) : "—",
-            chip(row.status, row.status === "approved" ? "active" : "frozen"),
+            // "pending" bir federasyon kaydıdır: onay bekliyor, iptal edilmiş değil.
+            chip(
+              row.status,
+              row.status === "approved" ? "active" : row.status === "pending" ? "pending" : "rejected",
+            ),
+            row.source ? el("code", { text: row.source }) : "manual",
             String(row.tools ?? 0),
           ]),
           "No MCP servers registered. A tool that names a server must be registered here first.",

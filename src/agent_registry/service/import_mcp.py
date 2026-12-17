@@ -102,9 +102,12 @@ def fetch_registry(base_url: str, *, limit: int = 200) -> list[dict]:
             if isinstance(server, dict):
                 # Resmî API her sunucunun *tüm sürümlerini* listeler ve hangisinin güncel
                 # olduğunu `_meta`da söyler; bu bilgi kaybolursa aynı ad birden çok kez yazılır.
-                servers.append({**server, "_meta": (entry or {}).get("_meta") or {}})
-            else:
+                servers.append({**server, "_meta": entry.get("_meta") or {}})
+            elif isinstance(entry, dict):
+                # Sarmalsız sunucu nesnesi de kabul: bazı API'ler `server` anahtarını atar.
                 servers.append(entry)
+            # Geri kalan her şey sunucu değil; sessizce atlanır (describe() bunu zaten söylerdi,
+            # ama sözlük olmayan bir girdi oraya hiç ulaşmamalı).
             if len(servers) >= limit:
                 break
         cursor = (payload.get("metadata") or {}).get("nextCursor")

@@ -93,6 +93,14 @@ forbid (principal, action, resource);
 The alternative — exporting the manifest's permissions anyway — would let a stale pipeline copy keep
 granting yesterday's access. A deny-all policy fails closed, and `in_force: false` says why.
 
+## Is the text actually correct?
+
+`tests/test_policy_semantics.py` runs both policies through their real evaluators — `opa eval` for
+Rego, `cedar authorize` for Cedar — and asserts the decision, not the shape: the declared call is
+allowed, an undeclared tool is refused, a missing scope is refused, and a wrong version, tenant or
+`env` is refused. CI installs both binaries, so the exported text is executed on every push. Without
+that test the generator could emit a policy that reads well and denies everything.
+
 ## What this does not do
 
 - It does not run the policy. docket has no evaluator; OPA and Cedar do.

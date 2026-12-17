@@ -244,6 +244,22 @@ jobs:
             -d '{"schema_hash":"sha256:'"$(printf 'a%.0s' $(seq 64))"'","server":"ci-mcp"}' > /tmp/obs
           grep -q '"drifted": *false' /tmp/obs || cat /tmp/obs
 
+      - name: The exported policy is evaluated, not just shaped
+        run: |
+          set -eu
+          # OPA: Rego'yu gerçekten çalıştır. Metnin şekli doğru olabilir ve kararı yanlış olabilir.
+          curl -sSL -o /usr/local/bin/opa \
+            https://openpolicyagent.org/downloads/latest/opa_linux_amd64_static
+          chmod +x /usr/local/bin/opa
+          opa version
+          # Cedar: hazır ikili (cargo derlemesi 10 dakika sürer, indirme 2 saniye).
+          curl -sSL -o /tmp/cedar.tar.xz \
+            https://github.com/cedar-policy/cedar/releases/download/cedar-policy-cli-v4.16.0/cedar-policy-cli-x86_64-unknown-linux-gnu.tar.xz
+          tar -xJf /tmp/cedar.tar.xz -C /tmp
+          install -m 0755 /tmp/cedar-policy-cli-x86_64-unknown-linux-gnu/cedar /usr/local/bin/cedar
+          cedar --version
+          uv run pytest tests/test_policy_semantics.py -p no:warnings -q -rs
+
       - name: The federation CLI reads a server.json without approving it
         run: |
           set -eu

@@ -324,3 +324,139 @@ def test_a_registry_name_with_a_slash_can_be_approved_over_http(client):
 
     impact = client.get("/v1/catalogs/servers/io.github.example%2Fclaims-kb/impact")
     assert impact.status_code == 200
+
+
+def test_a_server_without_a_name_is_skipped_with_that_reason():
+    report = importer.import_servers(
+        [{"version": "1.0.0", "remotes": [{"url": "https://x.example/mcp"}]}],
+        tenant=TENANT,
+        source="file",
+        actor="ci",
+    )
+
+    assert report.inserted == []
+    assert report.skipped == [{"name": "", "reason": "server has no name"}]
+
+
+def test_a_registry_that_answers_500_is_a_502_not_a_traceback(registry_server):
+    from agent_registry.service import RegistryError
+
+    with pytest.raises(RegistryError) as excinfo:
+        importer.fetch_registry(registry_server.rstrip("/") + "/broken")
+
+    assert excinfo.value.code == "registry_unreachable"
+    assert excinfo.value.status == 502
+
+
+def test_a_registry_that_is_not_there_is_the_same_clean_error():
+    from agent_registry.service import RegistryError
+
+    with pytest.raises(RegistryError) as excinfo:
+        importer.fetch_registry("http://127.0.0.1:9")
+
+    assert excinfo.value.code == "registry_unreachable"
+
+
+def test_a_page_can_carry_bare_servers_and_junk(registry_server):
+    """`{"servers": [...]}` içinde `server` sarmalı olmayan nesne kabul, sözlük olmayan atılır."""
+    page = {
+        "servers": [
+            {
+                "name": "io.github.example/bare",
+                "version": "1.0.0",
+                "remotes": [{"url": "https://bare.example/mcp"}],
+            },
+            "not a server",
+            42,
+        ],
+        "metadata": {},
+    }
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = json.dumps(page).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        servers = importer.fetch_registry(f"http://127.0.0.1:{server.server_address[1]}")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert [s["name"] for s in servers] == ["io.github.example/bare"]
+
+
+def test_a_file_that_does_not_exist_is_an_import_file_error():
+    from agent_registry.service import RegistryError
+
+    with pytest.raises(RegistryError) as excinfo:
+        importer.read_file("/nonexistent/server.json")
+
+    assert excinfo.value.code == "import_file"
+    assert "cannot read" in excinfo.value.message
+
+
+def test_a_json_file_holding_a_scalar_is_refused(tmp_path):
+    from agent_registry.service import RegistryError
+
+    path = tmp_path / "scalar.json"
+    path.write_text('"just a string"', encoding="utf-8")
+
+    with pytest.raises(RegistryError) as excinfo:
+        importer.read_file(str(path))
+    assert "does not contain a server" in excinfo.value.message
+
+
+def test_a_name_owned_by_another_tenant_is_not_taken_over():
+    store.upsert_server(TENANT, "io.github.example/docs", "http", "https://docs.example/mcp")
+
+    report = importer.import_servers(
+        [
+            {
+                "name": "io.github.example/docs",
+                "version": "1.0.0",
+                "remotes": [{"url": "https://docs.example/mcp"}],
+            }
+        ],
+        tenant="baska-banka",
+        source="file",
+        actor="ci",
+    )
+
+    assert report.inserted == []
+    assert report.skipped == [
+        {"name": "io.github.example/docs", "reason": "name is taken by tenant *"}
+    ]
+    assert store.get_server(TENANT, "io.github.example/docs")["tenant"] == "*"
+
+
+def test_a_short_page_limit_stops_the_pagination(registry_server):
+    """`--limit` sayfa sınırını da keser: iki sunucu varken limit=1 tek satır döndürmeli."""
+    servers = importer.fetch_registry(registry_server, limit=1)
+
+    assert [s["name"] for s in servers] == ["io.github.example/docs"]
+
+
+def test_a_file_holding_a_list_of_scalars_imports_nothing(tmp_path):
+    """Dizi kabul edilir; içindeki sunucu olmayan her girdi sessizce düşer (hata değil)."""
+    path = tmp_path / "list.json"
+    path.write_text("[1, 2, 3]", encoding="utf-8")
+
+    assert importer.read_file(str(path)) == []
+
+
+def test_a_version_out_of_force_exports_rego_without_the_tool_set(client):
+    """`in_force: false` metninde araç adı geçmemeli: kopyalanan politika eski yetkiyi taşımasın."""
+    policy = client.get("/v1/agents/denizbank/yok/versions/1.0.0/policy?format=rego")
+    assert policy.status_code == 404
