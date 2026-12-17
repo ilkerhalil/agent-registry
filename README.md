@@ -193,9 +193,9 @@ pip install docket-evalkit    # produce the eval evidence the gate accepts
 pip install docket-server     # the control plane (docket init-db && docket serve)
 ```
 
-Verified from a clean virtualenv: `0.1.1` for the three libraries, `0.4.0` for the server, each with
-five links on its index page; the server install runs `init-db`, `doctor` and `serve` against a
-scratch database. The tag order, the trusted-publisher setup
+Verified from a clean virtualenv: `0.1.2` for the sdk and the runner, `0.1.1` for the evalkit,
+`0.6.0` for the server; the server install runs `init-db` (22 migrations), `doctor`, `import-mcp` and
+`serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
 The GitHub repositories keep their original names (`agent-registry`, `agent-registry-sdk`,
@@ -484,11 +484,12 @@ PUT  /v1/catalogs/tools/{name}?tenant=         register a tool (publisher/securi
 PUT  /v1/catalogs/models/{name}?tenant=        register a model
 PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
 GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + global)
-GET  /v1/catalogs/{kind}/{name}/impact         which active agents use it
+GET  /v1/catalogs/{kind}/{name}/impact         which active agents use it (servers: tools + versions)
 PUT  /v1/catalogs/tools/{name}/approval        approve a tool schema hash
-PUT  /v1/catalogs/servers/{name}?tenant=       register an MCP server: transport, endpoint, fingerprint
-GET  /v1/catalogs/servers|servers/{name}       servers, their status, the tools pointing at them
-DELETE /v1/catalogs/servers/{name}?tenant=     revoke it (security)
+PUT  /v1/catalogs/servers/{name:path}?tenant=  register an MCP server: transport, endpoint, fingerprint
+GET  /v1/catalogs/servers|servers/{name:path}  servers, their status, the tools pointing at them
+DELETE /v1/catalogs/servers/{name:path}?tenant= revoke it (security)
+                                               (`:path` because registry names are `io.github.user/name`)
 POST /v1/catalogs/tools/{name}/observations    a runtime reports the schema hash it read
 GET  /v1/catalogs/tools/{name}/observations    that history, and whether it drifts from the approval
 PUT  /v1/policies/{name}?tenant=               policy-as-code rules (security)
@@ -793,12 +794,15 @@ This page is written to be checked, not believed:
 - **It does not evaluate models.** `docket-evalkit` produces evidence; the registry checks that it is
   complete, consistent, bound to the suite and, if required, signed — not that it reflects reality.
 - **It records the MCP server, not the process.** Transport, endpoint and fingerprint are approved and
-  revocable; a tool that names an unregistered server is refused at write time, and check 7 refuses to
-  promote anything still pointing at a revoked one. What it cannot see is the process: a re-registered
+  revocable; a tool that names an unregistered server is refused at write time, and check 8 refuses to
+  promote anything still pointing at a pending or revoked one. What it cannot see is the process: a re-registered
   server may present a new fingerprint without anyone being told, and a schema observation is the
   runtime's own word about itself.
-- **It is not a gateway.** No per-call authorisation, no tool-call rate limiting, no DLP. It composes
-  with the gateway you already run.
+- **It is not a gateway.** No per-call authorisation, no tool-call rate limiting, no DLP. What it can
+  do is hand the decision to the gateway you already run: the exported Cedar/Rego policy
+  (`/v1/agents/{tenant}/{name}/versions/{semver}/policy`) is the manifest's grant in a language
+  OPA, ToolHive or agentgateway can evaluate. Nothing inside docket evaluates it, so without that
+  wiring the grant is still a document the agent is trusted to respect.
 - **It is not multi-region.** Region failover exists (`REGION_FAILOVER`, `?region=`), but the database
   is a single writer. Read replicas and a failover runbook are not in this repo.
 - **Freeze latency is bounded by the SDK cache TTL** (2 s default). Lower it and you poll more; raise
@@ -865,7 +869,7 @@ catalogs/       tools.yaml, skills.yaml, servers.yaml, models.yaml, teams.yaml
 
 ## Status
 
-v0.4.0. The API and schema may still change between minor versions. Issues and design arguments are
+v0.6.0. The API and schema may still change between minor versions. Issues and design arguments are
 welcome — especially about where a registry should *refuse* to be helpful.
 
 ## Further reading
@@ -880,6 +884,11 @@ welcome — especially about where a registry should *refuse* to be helpful.
   editable audit table, a gate that only ran in CI
 - [Threat model](docs/threat-model.md) — what the signatures do and do not protect against
 - [Operations](docs/operations.md) — backups, upgrades, migration discipline
+- [Federation](docs/federation.md) — importing MCP servers from an upstream registry without letting
+  it approve anything, and what a fingerprint does and does not prove
+- [Policy export](docs/policy-export.md) — the grant as Cedar or Rego, the `context`/`input` contract a
+  gateway must fill, and why a version that is not in force exports a deny-everything policy
+- [Performance](docs/performance.md) — the numbers, the machine, and the command that produced them
 - [agent-runner](https://github.com/ilkerhalil/agent-runner) — the runtime side: resolves this
   registry's signed manifest, dispatches only approved tools (MCP schema hashes included), meters the
   budget, stops on freeze, and attests each run

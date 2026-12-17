@@ -24,7 +24,11 @@ Kapı hem CI'da hem sunucuda terfi anında koşuyor. "Ben kontrol ettim" diyen i
 
 Bu bir model registry değil. MLflow modelleri tutar; ajanın kimliğini ve izinlerini tutmaz. İzleme aracı da değil; onlar olan biteni kaydeder, neyin çalışabileceğine karar vermez.
 
-126 test, CI yeşil, MIT lisans, çalışan örnekler.
+Katalog artık dışarıdan da beslenebiliyor: `docket import-mcp` resmî MCP Registry'den sunucu alır,
+hepsi `pending` doğar — kayıt bir iddiadır, onay insan kararı. Verilen yetki Cedar ya da Rego olarak
+dışa veriliyor; kararı kendi gateway'in uygulayabilir. Hiçbiri kaydın içinde çalışmıyor.
+
+641 test (dört paket), %92 satır kapsamı, CI yeşil, MIT lisans, çalışan örnekler.
 
 Repo: https://github.com/ilkerhalil/agent-registry
 

@@ -1,7 +1,7 @@
 # Publishing docket to PyPI
 
-Four distributions, one order. All four are on the index: the three libraries at `0.1.1` (metadata
-only: project links, classifiers, changelog) and `docket-server` at `0.3.0`.
+Four distributions, one order. All four are on the index: `docket-sdk` and `docket-runner` at `0.1.2`,
+`docket-evalkit` at `0.1.1`, and `docket-server` at `0.6.0`.
 
 The server was the last one out, and not by choice. Its wheel carried no `sql/` and no `catalogs/`,
 so `docket init-db` failed for anyone who installed instead of cloning; `force-include` puts both
@@ -11,10 +11,10 @@ working install path, not a stub.
 
 | Distribution | Repository | Import | CLI | Version |
 |---|---|---|---|---|
-| `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.1.1 |
-| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.1 |
+| `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.1.2 |
+| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.2 |
 | `docket-evalkit` | `evalkit` | `docket_evalkit` | `docket-evalkit` | 0.1.1 |
-| `docket-server` | `agent-registry` | `agent_registry` | `docket` | 0.3.0 |
+| `docket-server` | `agent-registry` | `agent_registry` | `docket` | 0.6.0 |
 
 The repositories keep their original names; only the distributions are `docket-*`. PyPI normalises
 `-` and `_`, so `docket-sdk` and `docket_sdk` are the same project.
@@ -40,20 +40,19 @@ publisher*:
 - Workflow name: `publish.yml`
 - Environment name: `pypi`
 
-Shipped: `docket-sdk`, `docket-runner` and `docket-evalkit` are on the index (`0.1.0`, then `0.1.1`), published by
-tag from the three repositories. The pending publishers converted into normal trusted publishers on
-first use, so the next release needs **no PyPI form at all** — bump `version` in `pyproject.toml`,
-commit, tag, push:
+Shipped: `docket-sdk` and `docket-runner` at `0.1.2`, `docket-evalkit` at `0.1.1`, `docket-server` at
+`0.6.0` — all published by tag from their repositories. The pending publishers converted into normal
+trusted publishers on first use, so the next release needs **no PyPI form at all** — bump `version`
+in `pyproject.toml`, commit, push, then tag the same commit:
 
 ```bash
-git tag v0.1.1 && git push origin v0.1.1
+git tag v0.6.0 && git push origin v0.6.0
 ```
 
-Then publish with a tag:
-
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+The tag is the release; `publish.yml` builds the wheel, uploads it with OIDC, and refuses a version
+that is already on the index (`Refuse to overwrite an already published version`). A wheel cannot be
+deleted from PyPI afterwards, so a bad release is fixed forward: 0.5.0 shipped a server route that
+could not address a namespaced MCP name, and 0.5.1 carried the fix.
 
 ### If you would rather use an API token
 

@@ -139,7 +139,7 @@ RAM     125 GB
 Kernel  Linux 7.0.0-42-generic
 Python  3.14.2 (uv)
 DB      postgres:16-alpine in Docker, 127.0.0.1:5433
-Server  docket 0.5.0, uvicorn single worker, 127.0.0.1
+Server  docket 0.6.0, uvicorn single worker, 127.0.0.1
 Load    grafana/k6:0.54.0 in Docker with --network host
 ```
 

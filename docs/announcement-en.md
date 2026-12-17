@@ -19,8 +19,9 @@ So I built a registry the runtime is forced to obey:
 
 Repo: https://github.com/ilkerhalil/agent-registry
 
-126 tests, 93% line coverage, Postgres 16 in CI, cosign installed so the signature tests run instead
-of skipping.
+641 tests across the four packages (`docket-server` 534, plus sdk 21, runner 52, evalkit 34), 92% line
+coverage on the server, Postgres 16 in CI, cosign installed so the signature tests run instead of
+skipping.
 
 It is not a model registry, not an observability tool, and not a config store. It is the narrow thing
 between them: identity, permission, approval, proof.
@@ -35,4 +36,6 @@ between them: identity, permission, approval, proof.
 - "Does it run evals?" — No. It requires the evidence to be complete, consistent, immutable and
   signed if you enable signing. Running evaluations is a different product.
 - "What's missing?" — No load test; S3 store tested against a fake client; HMAC is the default
-  signing backend, Cosign is supported and tested but opt-in.
+  signing backend, Cosign is supported and tested but opt-in. The catalogue can be federated
+  (`docket import-mcp`) but only as `pending` rows, and the grant can be exported as Cedar or Rego
+  for a gateway — nothing inside the registry evaluates that policy.

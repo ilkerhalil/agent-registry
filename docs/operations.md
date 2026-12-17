@@ -32,6 +32,17 @@ Upgrade order, when a release touches more than one package:
 2. `docket-sdk` in the runtimes
 3. `docket-runner` / `docket-evalkit`
 
+### Upgrading a live catalogue to 0.6.0
+
+`022_mcp_federation.sql` widens the `mcp_server.status` check to allow `pending` and adds
+`source`, `source_url` and `imported_at`. It is additive and safe on a populated table; `init-db` on
+an existing database is idempotent (verified: a second run reports `schema applied` and changes
+nothing). Rows that existed before the upgrade keep `approved`/`revoked` and get `source = NULL` —
+"registered by hand" is the honest reading of that NULL, so do not backfill it with a guess.
+
+After the upgrade, `docket doctor` is the check that the constraint and the columns landed before the
+API starts writing `pending` rows into them.
+
 Rolling back one minor version behind is supported by additive migrations. Rolling back *across* a
 destructive migration is not — avoid destructive migrations, or take a dump first.
 
