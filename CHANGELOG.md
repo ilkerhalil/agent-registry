@@ -4,6 +4,20 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.6.1
+
+Two things the export and the console were wrong about.
+
+- **The exported policy is now executed in CI**, not pattern-matched: `opa eval` runs the Rego and
+  `cedar authorize` runs the Cedar, asserting the decision for the declared call, an undeclared tool,
+  a missing scope, another version, another tenant, another `env`, and a version that is not in force.
+  `tests/test_policy_semantics.py` skips (loudly, with `-rs`) when a binary is missing.
+- **`/ui` told pending and revoked apart.** The servers table labelled everything that was not
+  `approved` as "frozen" and had no `source` column, so a federated row looked hand-registered. It
+  now shows `pending`/`revoked` and where the row came from (`manual` when source is NULL).
+- `fetch_registry` drops entries that are not objects; before, a junk entry would reach `describe()`
+  and raise `AttributeError` instead of being skipped.
+
 ## 0.6.0
 
 The interop round, under the version it should have shipped as. Code is identical to 0.5.1: three new
