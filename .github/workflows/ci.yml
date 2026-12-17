@@ -248,8 +248,9 @@ jobs:
         run: |
           set -eu
           # Kendi doğrulayıcımız kendi imzamızı beğenmek zorunda değil: standart sahibinin aracı baksın.
-          uv pip install "agent-manifest[cli]>=0.2"
-          manifest --version
+          # `manifest` yalnızca venv içinde var; düz kabukta PATH'te değil, o yüzden `uv run`.
+          uv run python -c "import importlib.metadata as m; print('agent-manifest', m.version('agent-manifest'))"
+          uv run manifest --version
           uv run pytest tests/test_agent_manifest.py -p no:warnings -q -rs
 
       - name: The exported policy is evaluated, not just shaped

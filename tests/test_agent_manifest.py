@@ -31,15 +31,18 @@ def _in_force(client, *, tools=None):
     body = dict(MANIFEST, version="2.3.1")
     if tools is not None:
         body["tools"] = tools
-    assert client.post(
-        "/v1/agents",
-        json={
-            "name": "claim-triage",
-            "tenant": "denizbank",
-            "owner_team": "hasar-operasyon",
-            "purpose": "Hasar ihbarını branşa ve uzmanlığa yönlendirir",
-        },
-    ).status_code == 201
+    assert (
+        client.post(
+            "/v1/agents",
+            json={
+                "name": "claim-triage",
+                "tenant": "denizbank",
+                "owner_team": "hasar-operasyon",
+                "purpose": "Hasar ihbarını branşa ve uzmanlığa yönlendirir",
+            },
+        ).status_code
+        == 201
+    )
     assert client.post(f"{BASE}/versions", json={"manifest": body}).status_code == 201
     assert client.post(f"{BASE}/versions/2.3.1:validate", json=EVAL).status_code == 200
     assert client.post(f"{BASE}/versions/2.3.1:promote", json={"env": "prod"}).status_code == 200
@@ -102,15 +105,18 @@ def test_a_tool_without_a_schema_is_declared_unbound_not_invented(client, config
 
 
 def test_a_version_that_is_not_in_force_is_not_signed(client, configured):
-    assert client.post(
-        "/v1/agents",
-        json={
-            "name": "claim-triage",
-            "tenant": "denizbank",
-            "owner_team": "hasar-operasyon",
-            "purpose": "Hasar ihbarını branşa ve uzmanlığa yönlendirir",
-        },
-    ).status_code == 201
+    assert (
+        client.post(
+            "/v1/agents",
+            json={
+                "name": "claim-triage",
+                "tenant": "denizbank",
+                "owner_team": "hasar-operasyon",
+                "purpose": "Hasar ihbarını branşa ve uzmanlığa yönlendirir",
+            },
+        ).status_code
+        == 201
+    )
     assert client.post(f"{BASE}/versions", json={"manifest": MANIFEST}).status_code == 201
 
     response = client.get(ENDPOINT)
