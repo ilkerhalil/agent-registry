@@ -752,8 +752,9 @@ Cedar into ToolHive, agentgateway's policy hook, or an Envoy `ext_authz` filter 
 **A record that survives the deployment.** The grant proves what the agent may do *now*; it says
 nothing to a third party a year later. `GET …/agent-manifest` signs the approved version as an
 [Agent Manifest v0.2](docs/agent-manifest.md) (COSE_Sign1, Ed25519) with `profile:
-"composition-only"`: the policy bundle and — when the catalogue knows every tool schema — the tool
-manifest are bound; the surfaces a registry cannot see are declared unbound instead of invented.
+"composition-only"`: the policy bundle — the exact Cedar text a gateway enforces — is what is bound;
+the surfaces a registry cannot see (including the tool manifest: it does not record tool versions or
+egress destinations) are declared unbound instead of invented.
 The file verifies with the standard's own `manifest verify`, and CI runs that check on every push.
 
 **Identity.** OIDC was already there; it now speaks the dialects IdPs actually use — `roles` or

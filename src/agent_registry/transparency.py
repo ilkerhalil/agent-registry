@@ -12,9 +12,10 @@ Tasarım bilinçli olarak küçük:
 - kanıt = kardeş hash'lerin yönüyle listesi; `verify_inclusion` kökü yeniden üretir
 - kök, registry'nin imza anahtarıyla imzalanır: `{tree_size, root_hash, signed_at}`
 
-Kapsam dışı: kayıt (append-only log) sunucusu, tutarlılık kanıtı (consistency
-proof). Tek başına dahil etme kanıtı "bu satır bu kökte" der; "kök geçen seferkinin
-devamı" demez.
+Kanıtlar: dahil etme (`inclusion_proof`) "bu satır bu kökte" der; tutarlılık
+(`consistency_proof`, RFC 9162 §2.1.4.2) "yeni kök eskisinin ön eki" der — böylece
+aletin silinmediği iki kök arasında gösterilir. Kapsam dışı: kayıt (append-only log)
+sunucusu ve dışarıya kök yayımlama; onlar operasyonel kontrollerdir (`docs/operations.md`).
 """
 
 from __future__ import annotations

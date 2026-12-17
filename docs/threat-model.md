@@ -155,6 +155,16 @@ mint one.
 - `POST /v1/agents/{tenant}/{name}/attest` records what the runtime actually loaded, which is the
   signal that catches “resolved one version, ran another”.
 
+### 10. Webhook delivery pointed inward
+
+A webhook URL is operator-supplied egress from the server. Registration requires the `security` role
+and an `http(s)` URL, and delivery refuses link-local addresses (`169.254.0.0/16`, `fe80::/10`,
+cloud metadata) and HTTP redirects unless `WEBHOOK_ALLOW_LINK_LOCAL=true` is set.
+
+**Residual risk:** a security operator can still register any other destination the worker can
+reach — private service addresses included, because self-hosted receivers usually live there. Pair
+webhooks with a network egress policy; the registry cannot know which internal hosts are legitimate.
+
 ## What is deliberately not defended
 
 - **A malicious model provider.** The registry cannot make the model honest.

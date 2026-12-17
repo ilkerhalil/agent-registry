@@ -55,7 +55,7 @@ class FileSystemStore:
         if not key.startswith("sha256:"):
             raise ArtifactError(f"invalid artifact key: {key[:20]}")
         digest = key.removeprefix("sha256:")
-        if len(digest) != 64:
+        if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
             raise ArtifactError("artifact key is not a sha256 digest")
         return self.root / digest[:2] / f"{digest}.json"
 
@@ -113,7 +113,7 @@ class S3Store:
         if not key.startswith("sha256:"):
             raise ArtifactError(f"invalid artifact key: {key[:20]}")
         digest = key.removeprefix("sha256:")
-        if len(digest) != 64:
+        if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
             raise ArtifactError("artifact key is not a sha256 digest")
         return f"{self.prefix}{digest[:2]}/{digest}.json"
 

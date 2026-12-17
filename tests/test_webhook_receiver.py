@@ -77,3 +77,38 @@ def test_delivery_reaches_a_real_http_receiver(client, security_client, receiver
     signing.verify(body.decode("utf-8"), signature, SECRET)
     assert json.loads(body)["action"] == "agent.register"
     assert store.due_webhook_deliveries() == []
+
+
+class _Redirecting(BaseHTTPRequestHandler):
+    def do_POST(self):  # noqa: N802 - BaseHTTPRequestHandler sözleşmesi
+        self.send_response(302)
+        self.send_header("Location", "http://169.254.169.254/latest/meta-data/")
+        self.end_headers()
+
+    def log_message(self, *args):  # noqa: D401
+        return
+
+
+def test_a_redirect_is_refused_instead_of_followed(client, security_client):
+    """302, kayıtlı hedefi aşıp link-local adrese gitmenin yoludur; teslim onu izlemez."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Redirecting)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        assert _webhook(security_client, port).status_code == 200
+        _register(client)
+
+        result = deliver_once()
+
+        assert result == {"delivered": 0, "failed": 1}
+        from agent_registry.db import connection
+
+        with connection() as conn:
+            row = conn.execute(
+                "SELECT last_error FROM webhook_delivery ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        assert row is not None and "redirect refused" in (row.get("last_error") or "")
+    finally:
+        server.shutdown()
+        server.server_close()

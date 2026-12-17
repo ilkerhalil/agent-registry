@@ -56,9 +56,13 @@ class Settings(BaseSettings):
     # İstek sertleştirme: gövde üst sınırı ve süreç içi hız sınırı (0 = kapalı).
     max_body_bytes: int = 1_048_576
     rate_limit_per_minute: int = 0
+    # Webhook teslimatı link-local (bulut metadata) hedeflere ve HTTP yönlendirmesine kapalı.
+    webhook_allow_link_local: bool = False
     # Agent Manifest v0.2 ihracı: Ed25519 tohum dosyası ve SPIFFE güven alanı.
     # Anahtar yoksa ihraç ucu 503 döner — kendi kendine anahtar üretmek, imzayı anlamsız kılar.
-    agent_manifest_key_path: str = ""
+    # Belgelenen ad `AGENT_MANIFEST_KEY`; alan adı farklı olduğu için alias şart, yoksa
+    # pydantic yalnız `AGENT_MANIFEST_KEY_PATH`i okur ve kullanıcı sessizce "anahtar yok" alır.
+    agent_manifest_key_path: str = Field(default="", validation_alias="AGENT_MANIFEST_KEY")
     agent_manifest_trust_domain: str = "docket.local"
     agent_manifest_ttl_days: int = 90
     # Bölge deployment'ı yoksa `default` bölgesine düş (varsayılan kapalı, fail-closed).

@@ -74,11 +74,26 @@ def test_a_signed_manifest_verifies_with_its_own_public_key(client, configured):
     body = response.json()
     verified = agent_manifest.verify(base64.b64decode(body["cose_b64"]), body["public_key"])
     assert verified["verified"] is True
+    assert verified["result"] == "INCOMPLETE"  # composition-only: imza geçerli, belge tam değil
     assert verified["manifest_hash"] == body["manifest_hash"]
     # composition-only: registry'nin görmediği her yüzey adıyla unbound.
     assert "model_identity" in body["unbound_artifacts"]
     assert "system_prompt" in body["unbound_artifacts"]
     assert body["profile"] == "composition-only"
+
+
+def test_an_expired_manifest_does_not_verify_even_with_a_good_signature(client, key_file):
+    """İmza geçerli olabilir; ama süresi geçmiş belge kullanılabilir değildir."""
+    path, _ = key_file
+    _in_force(client)
+
+    expired = agent_manifest.build(
+        "denizbank", "claim-triage", "2.3.1", env="prod", key_path=path, ttl_days=-1
+    )
+    report = agent_manifest.verify(expired["cose"], expired["public_key"])
+
+    assert report["verified"] is False
+    assert report["result"] not in {"VALID", "INCOMPLETE"}
 
 
 def test_the_policy_bundle_hash_is_the_policy_we_export(client, configured):
@@ -91,17 +106,33 @@ def test_the_policy_bundle_hash_is_the_policy_we_export(client, configured):
     assert manifest["artifacts"]["policy_bundle"]["enforcement_mode"] == "enforce"
 
 
-def test_a_tool_without_a_schema_is_declared_unbound_not_invented(client, configured):
-    """Katalogda şeması olmayan aracın şemasını uydurmak, imzalı belgeye yalan yazmak olurdu."""
+def test_tool_manifest_is_unbound_and_never_filled_with_invented_fields(client, configured):
+    """Registry aracın şemasını, açıklamasını, sunucusunu bilir; sürümünü ve egress'ini bilmez.
+
+    Spec'in `ToolEntry`si bu alanları zorunlu tutuyor. Bilinmeyeni "yok" gibi yazmak imzalı belgeye
+    uydurma alan koymak olur; bu yüzden `tool_manifest` bağlanmıyor, adıyla `unbound` listesinde
+    duruyor.
+    """
     _in_force(client)
 
     body = client.get(ENDPOINT).json()
 
-    tools = body["manifest"]["artifacts"].get("tool_manifest")
-    if tools is not None:
-        assert all(entry["schema_hash"].startswith("sha256:") for entry in tools["tools"])
-    else:
-        assert "tool_manifest" in body["unbound_artifacts"]
+    assert "tool_manifest" in body["unbound_artifacts"]
+    assert "tool_manifest" not in body["manifest"]["artifacts"]
+    assert body["manifest"]["artifacts"] == {
+        "policy_bundle": body["manifest"]["artifacts"]["policy_bundle"]
+    }
+
+
+def test_the_manifest_key_is_read_from_agent_manifest_key(monkeypatch, tmp_path):
+    """Belgelenen ad `AGENT_MANIFEST_KEY`; alan adı farklı olduğu için alias şart."""
+    from agent_registry.config import Settings
+
+    key = tmp_path / "k"
+    monkeypatch.setenv("AGENT_MANIFEST_KEY", str(key))
+    monkeypatch.setenv("REGISTRY_ENV_FILE", "")
+
+    assert Settings().agent_manifest_key_path == str(key)
 
 
 def test_a_version_that_is_not_in_force_is_not_signed(client, configured):

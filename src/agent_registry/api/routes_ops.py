@@ -10,7 +10,7 @@ from fastapi.responses import PlainTextResponse
 from .. import service, store
 from ..auth import require_role
 from ..service import RegistryError
-from .deps import PrincipalDep, catalog_tenant
+from .deps import PrincipalDep, catalog_tenant, list_tenant
 
 router = APIRouter()
 
@@ -129,6 +129,7 @@ def export_audit(
 @router.get("/v1/audit")
 def audit(
     principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
     object_type: str | None = Query(default=None),
     object_id: str | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
@@ -151,6 +152,7 @@ def audit(
         before_id=before_id,
         since=since,
         until=until,
+        tenant=list_tenant(principal, tenant),
     )
     next_before_id = events[-1]["id"] if len(events) == limit else None
     return {"events": events, "next_before_id": next_before_id}

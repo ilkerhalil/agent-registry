@@ -15,35 +15,51 @@ def _file_tool_scopes() -> dict[str, list[str] | None]:
     return {t["name"]: t.get("required_scopes") for t in entries if "name" in t}
 
 
-def load_catalog_data(tenant: str | None = None) -> dict:
-    """Katalogları registry'den okur; boşsa YAML dosyalarına düşer (yerel/CI).
+def _overlay(base: list[dict], overrides: list[dict]) -> list[dict]:
+    """Ad bazında birleştirme: registry kaydı aynı adlı dosya girdisini ezer, ötekiler kalır."""
+    merged: dict[str, dict] = {}
+    for entry in base:
+        if isinstance(entry, dict) and entry.get("name"):
+            merged[str(entry["name"])] = dict(entry)
+    for entry in overrides:
+        merged[entry["name"]] = entry
+    return list(merged.values())
 
-    Registry kaydı kazanır, ama kayıt `required_scopes` yazmıyorsa sürümlenmiş dosyadaki
-    ilan kullanılır: onayın neyi gerektirdiğini söylememesi, kapının onu "bedava" sayması
-    demek olmamalı. İkisi de susuyorsa kapı fail-closed düşer.
+
+def load_catalog_data(tenant: str | None = None) -> dict:
+    """Katalogları okur: sürümlenmiş dosyanın üzerine registry kayıtlarını ad bazında yazar.
+
+    Registry kaydı kazanır, ama **yalnız kendi adı için**: bir aracı onaylamak takımları,
+    modelleri ve diğer araçları katalogdan düşürmez. Önceden herhangi bir DB satırı varsa
+    dosya bütünüyle yok sayılıyordu; ilk araç onayından sonra hiçbir sürüm terfi edemiyordu.
+
+    Kayıt `required_scopes` yazmıyorsa sürümlenmiş dosyadaki ilan kullanılır: onayın neyi
+    gerektirdiğini söylememesi, kapının o aracı "bedava" sayması demek olmamalı.
     """
-    tools = store.list_tools(tenant)
-    models = store.list_models(tenant)
-    teams = store.list_teams(tenant)
-    servers = store.list_servers(tenant)
-    skills = store.list_skills(tenant)
-    if not (tools or models or teams):
-        return load_catalogs(get_settings().catalog_dir)
+    file_catalogs = load_catalogs(get_settings().catalog_dir)
+    raw_tools = store.list_tools(tenant)
     file_scopes = _file_tool_scopes()
-    for tool in tools:
+    for tool in raw_tools:
         if tool.get("required_scopes") is None and tool["name"] in file_scopes:
             tool["required_scopes"] = file_scopes[tool["name"]]
+    tools = _overlay((file_catalogs.get("tools") or {}).get("tools", []), raw_tools)
+    models = _overlay(
+        (file_catalogs.get("models") or {}).get("models", []), store.list_models(tenant)
+    )
+    skills = _overlay(
+        (file_catalogs.get("skills") or {}).get("skills", []), store.list_skills(tenant)
+    )
+    servers = _overlay(
+        (file_catalogs.get("servers") or {}).get("servers", []), store.list_servers(tenant)
+    )
+    teams = dict((file_catalogs.get("teams") or {}).get("teams", {}))
+    teams.update(store.list_teams(tenant))
     return {
         "tools": {"tools": tools},
         "servers": {"servers": servers},
         "skills": {"skills": skills},
         "models": {"models": models},
-        "teams": {
-            "teams": {
-                name: {"on_call": row["on_call"], "allowed_scopes": row["allowed_scopes"]}
-                for name, row in teams.items()
-            }
-        },
+        "teams": {"teams": teams},
     }
 
 

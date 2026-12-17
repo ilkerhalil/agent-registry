@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import ipaddress
+import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 
@@ -14,7 +17,50 @@ from .crypto import SecretError, decrypt_secret
 Transport = Callable[[str, bytes, str, float], None]
 
 
+def check_webhook_target(url: str, *, allow_link_local: bool = False) -> None:
+    """Webhook hedefini doğrular: http(s) ve (izin yoksa) link-local değil.
+
+    Link-local (`169.254.0.0/16`, `fe80::/10`) bulut metadata uçlarının adresidir; bir webhook
+    kaydı sunucuyu oraya konuşturmamalı. Özel ağ adresleri bilinçli olarak serbest: kendi
+    barındırdığı kurulumlarda alıcı iç ağdadır. Çözümlenemeyen ad kayıt anında reddedilmez
+    (teslimde zaten başarısız olur); literal IP ve çözümlenen adresler denetlenir.
+    """
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("webhook url must be http(s) with a host")
+    if allow_link_local:
+        return
+    host = parsed.hostname
+    try:
+        addresses = {
+            info[4][0]
+            for info in socket.getaddrinfo(host, parsed.port or 80, proto=socket.IPPROTO_TCP)
+        }
+    except OSError:
+        try:
+            addresses = {str(ipaddress.ip_address(host))}
+        except ValueError:
+            return
+    for address in addresses:
+        text = address.rsplit("%", 1)[0] if isinstance(address, str) else str(address)
+        ip = ipaddress.ip_address(text)
+        if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+            raise ValueError(f"webhook target {host} resolves to a refused address ({address})")
+
+
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """Yönlendirmeyi reddeder: 302 ile kayıtlı hedefi aşıp içeri giden yol kapanır."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise RuntimeError(f"webhook redirect refused ({code} -> {newurl})")
+
+
 def _default_transport(url: str, body: bytes, signature: str, timeout: float) -> None:
+    settings = get_settings()
+    try:
+        check_webhook_target(url, allow_link_local=settings.webhook_allow_link_local)
+    except ValueError as exc:
+        raise RuntimeError(f"webhook target refused: {exc}") from exc
     request = urllib.request.Request(
         url,
         data=body,
@@ -24,8 +70,9 @@ def _default_transport(url: str, body: bytes, signature: str, timeout: float) ->
         },
         method="POST",
     )
+    opener = urllib.request.build_opener(_RefuseRedirects())
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with opener.open(request, timeout=timeout) as response:
             if response.status >= 300:
                 raise RuntimeError(f"webhook responded {response.status}")
     except urllib.error.HTTPError as exc:

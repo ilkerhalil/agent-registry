@@ -78,9 +78,14 @@ def audit_events(
     before_id: int | None = None,
     since=None,
     until=None,
+    tenant: str | None = None,
 ) -> list[dict]:
     sql = "SELECT * FROM audit_event WHERE 1 = 1"
     params: list[Any] = []
+    if tenant and tenant != "*":
+        # audit_event'te tenant kolonu yok: olay ya detail'inde taşır ya da object_id önekinde.
+        sql += " AND (detail->>'tenant' = %s OR split_part(object_id, '/', 1) = %s)"
+        params.extend([tenant, tenant])
     if object_type:
         sql += " AND object_type = %s"
         params.append(object_type)

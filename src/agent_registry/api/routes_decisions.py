@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query
 from .. import store
 from ..auth import require_tenant
 from ..service import RegistryError
-from .deps import PrincipalDep
+from .deps import PrincipalDep, list_tenant
 
 router = APIRouter()
 
@@ -28,8 +28,4 @@ def list_decisions(
     tenant: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
 ):
-    if tenant:
-        require_tenant(principal, tenant)
-    elif "*" not in principal.tenants and len(principal.tenants) == 1:
-        tenant = next(iter(principal.tenants))
-    return {"decisions": store.recent_decisions(tenant=tenant, limit=limit)}
+    return {"decisions": store.recent_decisions(tenant=list_tenant(principal, tenant), limit=limit)}

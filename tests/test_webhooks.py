@@ -92,3 +92,35 @@ def test_only_security_can_manage_webhooks(client):
     )
 
     assert r.status_code == 403
+
+
+def test_a_link_local_webhook_target_is_refused_at_registration(client, security_client):
+    """Bulut metadata ucu bir webhook kaydına hedef olamaz."""
+    response = security_client.put(
+        "/v1/webhooks/metadata",
+        json={
+            "url": "http://169.254.169.254/latest/meta-data/",
+            "secret": SECRET,
+            "events": ["agent.register"],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_webhook"
+
+
+def test_allow_link_local_is_an_explicit_setting(client, security_client, monkeypatch):
+    from agent_registry.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "webhook_allow_link_local", True, raising=False)
+
+    response = security_client.put(
+        "/v1/webhooks/metadata",
+        json={
+            "url": "http://169.254.169.254/latest/meta-data/",
+            "secret": SECRET,
+            "events": ["agent.register"],
+        },
+    )
+
+    assert response.status_code == 200

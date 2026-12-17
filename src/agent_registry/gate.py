@@ -1,4 +1,4 @@
-"""CI kapısı — dokuz kontrol. DB'den bağımsız, test edilebilir."""
+"""CI kapısı — on iki kontrol (politika ve artefakt uyumu koşullu). DB'den bağımsız."""
 
 from __future__ import annotations
 

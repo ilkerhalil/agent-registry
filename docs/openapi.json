@@ -5405,6 +5405,22 @@
         "operationId": "audit_v1_audit_get",
         "parameters": [
           {
+            "name": "tenant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant"
+            }
+          },
+          {
             "name": "object_type",
             "in": "query",
             "required": false,

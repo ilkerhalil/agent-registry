@@ -101,6 +101,24 @@ allowed, an undeclared tool is refused, a missing scope is refused, and a wrong 
 `env` is refused. CI installs both binaries, so the exported text is executed on every push. Without
 that test the generator could emit a policy that reads well and denies everything.
 
+## Amazon Bedrock AgentCore Policy (`target=agentcore`)
+
+```http
+GET …/versions/2.3.1/policy?format=cedar&target=agentcore&gateway_arn=arn:aws:bedrock-agentcore:…
+```
+
+The same grant in the shape AgentCore Policy accepts: `AgentCore::Action::"<Target>___<tool>"` for each
+declared tool, `resource == AgentCore::Gateway::"<arn>"` pinned to one gateway, `permit (principal, …)`
+with **no** `when` clause. `principal` is deliberately unconstrained: the gateway's JWT authorizer owns
+caller identity, and the scope condition was already checked at promotion — re-deriving it inside the
+gateway would assert something nobody measured there.
+
+**The trade this makes:** the export is *tool-level, not agent-level*. If one AgentCore gateway serves
+several agents, any caller the gateway admits can use the tools listed in this policy, whatever agent
+the grant was issued to. Keep a gateway to one agent, or add a `principal` clause yourself from your
+authorizer's subject claim. `format=rego&target=agentcore` and a missing `gateway_arn` are both `422`
+(`unsupported_policy_target`, `gateway_arn_required`).
+
 ## What this does not do
 
 - It does not run the policy. docket has no evaluator; OPA and Cedar do.

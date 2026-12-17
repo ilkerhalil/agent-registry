@@ -29,7 +29,7 @@ bileşimini bilir" diye tanımladığı profil. Doğrulayıcı `INCOMPLETE` dön
 | Yüzey | Durum | Neden |
 |---|---|---|
 | `policy_bundle` | bağlı | İhraç edilen Cedar metninin özeti; `policy_hash` ile aynı değer |
-| `tool_manifest` | katalogda her aracın şeması varsa bağlı | Şeması olmayan aracın şemasını uydurmak, imzalı belgeye yalan yazmak olur |
+| `tool_manifest` | `unbound` | Registry şemayı, açıklamayı ve sunucu adını bilir; spec'in zorunlu tuttuğu `version`, `permission_scope`, `egress_destinations` alanlarını **kaydetmez**. Doldurup bilinmeyeni "yok" gibi yazmak uydurma alan olurdu |
 | `system_prompt`, `model_identity`, `rag_corpus`, `memory_baseline`, `decision_trace`, `delegation_chain`, `supply_chain`, `hitl_record` | `unbound_artifacts` | Registry bunları görmez |
 
 Sürüm yürürlükte değilse ihraç **409** (`version_not_in_force`): imzalı bir belge, grant'ı öldükten

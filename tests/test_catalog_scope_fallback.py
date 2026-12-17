@@ -49,3 +49,34 @@ def test_the_store_is_not_mutated_by_reading_catalogs(client):
     load_catalog_data("denizbank")
 
     assert store.list_tools("denizbank")[0]["required_scopes"] is None
+
+
+def test_one_registry_row_does_not_hide_the_versioned_catalogues(client):
+    """Bir aracı onaylamak takımları, modelleri ve diğer araçları katalogdan düşürmez.
+
+    Önceden herhangi bir DB satırı varsa dosya bütünüyle yok sayılıyordu: ilk araç
+    onayından sonra kapı `team not defined`, `models: missing` diyor ve hiçbir sürüm
+    terfi edemiyordu.
+    """
+    _put_tool(client, "branch_assign")
+
+    catalogs = load_catalog_data("denizbank")
+    tools = {t["name"] for t in catalogs["tools"]["tools"]}
+    teams = set(catalogs["teams"]["teams"])
+    models = {m["name"] for m in catalogs["models"]["models"]}
+
+    assert {"branch_assign", "claim_read", "policy_lookup"} <= tools
+    assert "hasar-operasyon" in teams
+    assert {"small-classifier", "large-reasoner"} <= models
+
+
+def test_a_registry_entry_with_the_same_name_still_wins(client):
+    _put_tool(client, "claim_read", owner="platform", required_scopes=[])
+
+    entries = load_catalog_data("denizbank")["tools"]["tools"]
+    tools = {t["name"]: t for t in entries}
+    names = [t["name"] for t in entries]
+
+    assert tools["claim_read"]["owner"] == "platform"
+    assert tools["claim_read"]["required_scopes"] == []
+    assert len(names) == len(set(names))

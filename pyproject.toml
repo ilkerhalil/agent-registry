@@ -1,6 +1,6 @@
 [project]
 name = "docket-server"
-version = "0.7.0"
+version = "0.7.1"
 description = "Agent registry: immutable manifests, signed resolve, append-only audit"
 readme = "README.md"
 license = { text = "MIT" }

@@ -7,12 +7,13 @@ dışarıdaki herkesin `manifest verify` ile kontrol edebileceği bir COSE dosya
 
 Dürüstlük sınırı — `profile: "composition-only"`:
 
-- **Bağlanan**: `policy_bundle` (ihraç edilen Cedar metni) ve — katalogda her aracın şeması varsa —
-  `tool_manifest`. İkisi de docket'in gerçekten bildiği şeyler.
-- **Bağlanmayan**: `system_prompt`, `model_identity`, `rag_corpus`, `memory_baseline`,
-  `decision_trace`, `delegation_chain`, `supply_chain`, `hitl_record`. Registry bunları görmez;
-  uydurmak, imzalı bir yalana imza atmak olurdu. Spec bu durumu tam olarak bu profil için tanımlıyor
-  ve doğrulayıcı `INCOMPLETE` döner — imza yine geçerlidir.
+- **Bağlanan**: `policy_bundle` (ihraç edilen Cedar metni).
+- **Bağlanmayan**: `tool_manifest` dahil diğer her şey. `tool_manifest` için registry şema hash'ini,
+  açıklamayı ve sunucu adını bilir; ama spec'in istediği `version`, `permission_scope` ve
+  `egress_destinations` alanlarını **kaydetmez**. Bir girişi doldurup bilinmeyenleri "yok" gibi
+  yazmak, imzalı belgeye uydurma alan koymak olurdu; bu yüzden `tool_manifest` adıyla `unbound`
+  listesinde durur. Spec bu durumu tam olarak bu profil için tanımlıyor ve doğrulayıcı `INCOMPLETE`
+  döner — imza yine geçerlidir.
 
 Spec'in istediği imza COSE_Sign1 + Ed25519; kendi kripto zarflarımızı yazmak yerine referans
 uygulamayı (`agent-manifest`, Apache-2.0) kullanıyoruz, böylece ürettiğimiz dosya onların kendi
@@ -65,10 +66,6 @@ def library():
 
 def _sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def _hash_text(text: str) -> str:
-    return "sha256:" + _sha256_hex(text.encode("utf-8"))
 
 
 def _spiffe_segment(value: str) -> str:
@@ -150,52 +147,6 @@ def load_key(path: str | Path | None) -> Key:
     return Key(path=file, private_hex=private_hex)
 
 
-def _tools_artifact(
-    tenant: str, manifest: dict[str, Any], version: str, trust_domain: str
-) -> dict | None:
-    """Her aracın şeması katalogda varsa `tool_manifest`ı bağlar.
-
-    Yoksa `None` döner ve çağıran onu `unbound_artifacts`a yazar: olmayan şemayı uydurmak,
-    imzalı belgeye yanlış bilgi koymak olurdu.
-    """
-    names = sorted(manifest.get("tools") or [])
-    if not names:
-        return None
-    entries = []
-    for name in names:
-        tool = store.get_tool(tenant, name)
-        if not tool or not tool.get("schema_hash"):
-            # Şeması olmayan aracın "şemasını" uydurmak, imzalı belgeye yanlış bilgi koymak olur.
-            return None
-        entries.append(
-            {
-                "tool_id": f"co.docket.{_spiffe_segment(name)}",
-                "tool_name": name,
-                "endpoint_id": (
-                    f"spiffe://{trust_domain}/mcp/"
-                    f"{_spiffe_segment(tool.get('server') or 'catalog')}/prod"
-                ),
-                "schema_hash": tool["schema_hash"]
-                if str(tool["schema_hash"]).startswith("sha256:")
-                else f"sha256:{tool['schema_hash']}",
-                "description_hash": _hash_text(tool.get("description") or name),
-                "version": version,
-                "egress_destinations": [],
-            }
-        )
-    lib = library()
-    typed = [lib.ToolEntry(**entry) for entry in entries]
-    from agent_manifest._merkle import build_catalog_tree
-
-    return {
-        "catalog_hash": build_catalog_tree(typed),
-        "tools": entries,
-        "allow_dynamic_registration": False,
-        "rug_pull_policy": "deny-and-alert",
-        "bound_at": _stamp(datetime.now(UTC)),
-    }
-
-
 def _stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -239,7 +190,6 @@ def build(
             code="version_not_in_force",
         )
 
-    manifest = row["manifest_json"] or {}
     policy = policy_for(tenant, agent, version, env=env, fmt="cedar", region=region)
     artifacts: dict[str, Any] = {
         "policy_bundle": {
@@ -250,10 +200,6 @@ def build(
             "bound_at": _stamp(moment),
         }
     }
-    tool_manifest = _tools_artifact(tenant, manifest, version, trust_domain)
-    if tool_manifest is not None:
-        artifacts["tool_manifest"] = tool_manifest
-
     unbound = [name for name in ARTIFACTS if name not in artifacts]
     payload: dict[str, Any] = {
         "@context": "https://manifest.agentrust-io.com/v0.2/context.json",
@@ -301,26 +247,42 @@ def build(
 
 
 def verify(cose: bytes, public_key: str) -> dict[str, Any]:
-    """İhraç edilen dosyayı verilen açık anahtarla doğrular (base64url ya da hex kabul)."""
+    """İhraç edilen dosyayı verilen açık anahtarla doğrular (base64url ya da hex kabul).
+
+    `verified` yalnız imzaya bakmaz: spec'in bütün kararı (`result`) da döner. composition-only
+    bir belge `INCOMPLETE` verir ve imzası geçerlidir; süresi geçmiş ya da geri alınmış belge
+    `EXPIRED`/`REVOKED` verir ve `verified` yanlış olur — imza tek başına "kullanılabilir" demek
+    değildir.
+    """
     lib = library()
     value = public_key.strip()
     if len(value) == 64 and all(ch in "0123456789abcdef" for ch in value.lower()):
         raw = bytes.fromhex(value)
         value = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    kid = _key_id_for(value)
     try:
-        verification = lib.verify_cose_manifest(cose, {_key_id_for(value): value})
+        verification = lib.verify_cose_manifest(cose, {kid: value})
+        report = lib.verify_manifest(
+            cose,
+            lib.VerificationContext(trusted_keys={kid: value}, strict_artifact_verification=False),
+            lib.RevocationStore(),
+        )
     except Exception as exc:  # noqa: BLE001 - kütüphane hataları tek biçime çevrilir
         raise RegistryError(
             f"cannot verify: {exc}", status=422, code="agent_manifest_unverifiable"
         ) from exc
+    overall = getattr(report, "result", None)
+    result = str(getattr(overall, "value", overall)) if overall is not None else None
+    manifest = verification.manifest or {}
     return {
-        "verified": bool(verification.verified),
+        "verified": bool(verification.verified) and result in {"VALID", "INCOMPLETE"},
+        "result": result,
         "manifest_hash": verification.manifest_hash,
-        "manifest_id": (verification.manifest or {}).get("manifest_id"),
-        "agent_id": (verification.manifest or {}).get("agent_id"),
-        "profile": (verification.manifest or {}).get("profile"),
-        "artifacts": sorted((verification.manifest or {}).get("artifacts") or {}),
-        "unbound_artifacts": (verification.manifest or {}).get("unbound_artifacts") or [],
+        "manifest_id": manifest.get("manifest_id"),
+        "agent_id": manifest.get("agent_id"),
+        "profile": manifest.get("profile"),
+        "artifacts": sorted(manifest.get("artifacts") or {}),
+        "unbound_artifacts": manifest.get("unbound_artifacts") or [],
     }
 
 

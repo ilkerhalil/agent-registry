@@ -39,6 +39,23 @@ def _principal(
 PrincipalDep = Annotated[Principal, Depends(_principal)]
 
 
+def list_tenant(principal: Principal, tenant: str | None) -> str | None:
+    """Liste okumalarında kiracı süzgeci; `None` = tüm kiracılar (yalnız wildcard anahtar).
+
+    Açık tenant verilmişse o; verilmemişse tek kiracılı anahtarın kiracısı; wildcard için None.
+    Birden çok kiracısı olan ama wildcard olmayan anahtar tenant söylemeden listeleyemez —
+    aksi hâlde `tenant=None` "hepsi" anlamına gelir ve kiracı sınırı sessizce aşılır.
+    """
+    if tenant:
+        require_tenant(principal, tenant)
+        return tenant
+    if "*" in principal.tenants:
+        return None
+    if len(principal.tenants) == 1:
+        return next(iter(principal.tenants))
+    raise AuthError("tenant parametresi gerekli", status=400, code="tenant_required")
+
+
 def catalog_tenant(principal: Principal, tenant: str | None) -> str:
     """Yazma/okuma hedefi: açık tenant, yoksa anahtarın tek kiracısı, o da yoksa global."""
     if tenant:

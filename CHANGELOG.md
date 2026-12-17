@@ -4,6 +4,44 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.7.1
+
+Fixes from an end-to-end review of 0.7.0, each with a test that fails on the old behaviour.
+
+- **`AGENT_MANIFEST_KEY` is the variable that works.** The docs and the 503 message named it, but
+  the field is `agent_manifest_key_path`, so pydantic only read `AGENT_MANIFEST_KEY_PATH` and the
+  documented name was silently ignored. The field now carries `validation_alias`.
+- **`tool_manifest` is no longer filled with invented fields.** The signed record used to say
+  `endpoint_id: .../mcp/catalog/prod` for a tool served by `kb-mcp`, `version: <agent version>`, and
+  a `description_hash` of the tool *name* — because the lookup did not select `server` or
+  `description`. A registry does not record a tool version, permission scope or egress
+  destinations, and the spec's `ToolEntry` requires them; a half-filled entry asserts unknowns as
+  facts. `tool_manifest` is now declared unbound, like every other surface a registry cannot see.
+- **Tenant scoping on list endpoints.** `/v1/decisions`, `/v1/frozen` and `/v1/audit` treated an
+  omitted `tenant` as "all tenants": a key with `tenants: ["a","b"]` (no `*`) read both tenants'
+  rows while `/v1/spend` correctly answered `422 tenant_required`. All three now use one rule:
+  single-tenant key → its tenant, `*` → all, multi-tenant without `*` and no `tenant` → `400
+  tenant_required`. `/v1/audit` also gained the tenant filter `/v1/export/audit` already had.
+- **Webhook delivery refuses link-local targets and redirects.** Registration and delivery reject
+  `169.254.0.0/16` / `fe80::/10` / unspecified / multicast addresses (cloud metadata), and HTTP
+  redirects are no longer followed — a 302 was a way past the registered destination. Private
+  networks stay allowed on purpose: self-hosted receivers live there. `WEBHOOK_ALLOW_LINK_LOCAL=true`
+  opts out; both limits are in `docs/threat-model.md` §10.
+- **`docket verify-manifest` reports the spec's verdict, not just the signature.** The helper now runs
+  `verify_manifest` and returns `result` (`INCOMPLETE` for a composition-only record, `EXPIRED` /
+  `REVOKED` otherwise); `verified` is false for anything outside `VALID`/`INCOMPLETE`. An expired
+  manifest with a perfectly good signature used to report `verified: true`.
+- **Artifact keys are checked as hex, not just as 64 characters.** `../` fits in 64 characters; the
+  filesystem and S3 paths now refuse any digest outside `[0-9a-f]`.
+- **The stale docstrings are corrected**: `gate.py` says twelve checks (it was "nine"), the
+  transparency module describes the consistency proof it implements instead of calling it out of
+  scope, and `docs/policy-export.md` finally has the AgentCore section — including the limit that the
+  AgentCore policy is tool-level, not agent-level, when a gateway serves several agents.
+- **One catalogue row no longer hides the versioned catalogues.** `load_catalog_data` dropped the
+  YAML files entirely as soon as the database held any tool, model or team — after the first tool
+  approval every promotion failed with `team not defined` / `models: missing` until the whole
+  catalogue was re-entered. The registry now overlays the files by name, record by record.
+
 ## 0.7.0
 
 Two ways to hand the decision to someone who is not docket.

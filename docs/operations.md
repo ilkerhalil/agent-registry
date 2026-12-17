@@ -43,6 +43,19 @@ nothing). Rows that existed before the upgrade keep `approved`/`revoked` and get
 After the upgrade, `docket doctor` is the check that the constraint and the columns landed before the
 API starts writing `pending` rows into them.
 
+### Upgrading to 0.7.x
+
+`023_agent_manifest.sql` adds one table (`agent_manifest_export`) for signed exports; it is additive
+and `init-db` is idempotent. The export endpoint needs an Ed25519 key file — generate it once with
+`docket keygen --out ~/.docket/agent-manifest.key` and point `AGENT_MANIFEST_KEY` at it. Without a key
+the endpoint answers `503 agent_manifest_key_missing` rather than minting one per request; nothing
+else changes. Keep the key out of the image and the repository: it is a second secret next to
+`REGISTRY_SIGNING_KEY`, and losing it only means old manifests cannot be re-signed (they still
+verify against the public key you published).
+
+Webhook delivery refuses link-local targets (`169.254.0.0/16`, `fe80::/10`) and HTTP redirects by
+default; if you really deliver to a link-local receiver, set `WEBHOOK_ALLOW_LINK_LOCAL=true`.
+
 Rolling back one minor version behind is supported by additive migrations. Rolling back *across* a
 destructive migration is not — avoid destructive migrations, or take a dump first.
 

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query
 
 from .. import service
 from ..auth import require_role, require_tenant
-from .deps import PrincipalDep
+from .deps import PrincipalDep, list_tenant
 from .schemas import FreezeIn
 
 router = APIRouter()
@@ -54,11 +54,7 @@ def revocations(
 @router.get("/v1/frozen")
 def frozen(principal: PrincipalDep, tenant: str | None = Query(default=None)):
     require_role(principal, "runtime", "security", "publisher")
-    if tenant:
-        require_tenant(principal, tenant)
-    elif "*" not in principal.tenants and len(principal.tenants) == 1:
-        tenant = next(iter(principal.tenants))
-    return service.frozen_agents(tenant=tenant)
+    return service.frozen_agents(tenant=list_tenant(principal, tenant))
 
 
 @router.get("/v1/spend")
