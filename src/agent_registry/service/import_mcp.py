@@ -113,6 +113,16 @@ def fetch_registry(base_url: str, *, limit: int = 200) -> list[dict]:
     return servers
 
 
+def _only_dicts(entries: list) -> list[dict]:
+    """`server` sarmalını açar; sözlük olmayan girdiyi atar (sunucu değil)."""
+    out: list[dict] = []
+    for entry in entries:
+        server = entry.get("server") if isinstance(entry, dict) and "server" in entry else entry
+        if isinstance(server, dict):
+            out.append(server)
+    return out
+
+
 def read_file(path: str) -> list[dict]:
     """Tek bir `server.json`, bir dizi ya da `{"servers": [...]}` kabul eder."""
     try:
@@ -126,12 +136,9 @@ def read_file(path: str) -> list[dict]:
         ) from exc
 
     if isinstance(payload, list):
-        return payload
+        return _only_dicts(payload)
     if isinstance(payload, dict) and isinstance(payload.get("servers"), list):
-        return [
-            entry.get("server") if isinstance(entry, dict) and "server" in entry else entry
-            for entry in payload["servers"]
-        ]
+        return _only_dicts(payload["servers"])
     if isinstance(payload, dict):
         return [payload]
     raise RegistryError(f"{path} does not contain a server", status=400, code="import_file")
