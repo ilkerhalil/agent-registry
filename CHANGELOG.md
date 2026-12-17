@@ -4,6 +4,21 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.6.0
+
+The interop round, under the version it should have shipped as. Code is identical to 0.5.1: three new
+capabilities (federation, policy export, IdP claim paths) plus the two fixes they pulled in. Semver
+calls that a minor; cutting it as 0.5.0 and then 0.5.1 implied patches, which it never was.
+
+- `docket import-mcp` — reads the official MCP Registry API or a `server.json`; every row lands
+  `pending`; re-sync never resurrects `revoked` or silently keeps an approval on changed content.
+- `GET /v1/agents/{tenant}/{name}/versions/{semver}/policy?format=cedar|rego` — the grant as a policy
+  a gateway can enforce, `policy_hash` pinnable, deny-everything when the version is not in force.
+- `GET /v1/catalogs/servers/{name:path}/impact` — the tools and active versions attached to a server,
+  asked before revoking one; `{name:path}` so namespaced MCP names are addressable at all.
+- OIDC claim paths (`realm_access.roles`, `org.tenants`), JWKS TTL/timeout, and a `docket doctor`
+  finding that calls the IdP.
+
 ## 0.5.1
 
 A federated server could not be approved, because its name contains a slash.
