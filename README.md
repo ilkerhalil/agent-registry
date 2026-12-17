@@ -87,9 +87,11 @@ sits in every agent's start-up path.
 
 What that costs in wall-clock time, measured on one worker with the database on the same host: a
 resolve holds **p95 under 100 ms up to ~75 requests/second** (27 ms median at one concurrent caller),
-the twelve gate checks take **0.070 ms**, and the transparency root costs **22 µs per audit leaf** —
-454 ms at 20,000 leaves, linear, because it is recomputed on every request. The numbers, the machine
-and the three scripts that produce them: [**docs/performance.md**](docs/performance.md).
+the twelve gate checks take **0.070 ms**, and the transparency root is **5.5 ms at 20,000 leaves**
+(median, in-process) — constant in the ledger size, because the Merkle subtrees are stored and a
+request only folds O(log n) nodes; the first request builds the tree once (2.5 s for 20,000 rows).
+The numbers, the machine and the three scripts that produce them:
+[**docs/performance.md**](docs/performance.md).
 
 Staged rollout with exit criteria and rollbacks per stage:
 [**docs/adoption.md**](docs/adoption.md).

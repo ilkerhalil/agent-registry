@@ -4,6 +4,19 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.7.2
+
+- **The transparency root is O(log n) per request instead of O(n).** `/v1/transparency/root`,
+  `/proof` and `/consistency` used to read the whole `audit_event` table and re-hash every row on
+  every call — 539.5 ms at 20,000 rows, linear. Complete Merkle subtrees now live in
+  `transparency_node` (append-only, trigger-guarded); a request appends only the audit rows the
+  tree has not seen (usually none) and folds O(log n) stored nodes: 5.5 ms root, 8.0 ms proof,
+  7.2 ms consistency at 20,000 rows (in-process, median; the tree is built once, 2.5 s for 20,000
+  rows). The tree shape is unchanged — `tests/test_transparency.py` proves the stored-node tree
+  equals the array tree for every leaf and every prefix up to size 33, so old and new roots verify
+  each other. The head leaf is re-derived from `audit_event` on every request; a mismatch is
+  `503 transparency_log_diverged`. `docs/performance.md` and the README numbers are remeasured.
+
 ## 0.7.1
 
 Fixes from an end-to-end review of 0.7.0, each with a test that fails on the old behaviour.

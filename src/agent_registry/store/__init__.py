@@ -94,6 +94,13 @@ from .skills import (
     upsert_skill,
 )
 from .spend import spend_rows, spend_total
+from .transparency import (
+    TreeDiverged,
+    audit_row,
+    leaf_index,
+    nodes_many,
+    sync_tree,
+)
 from .versions import (
     get_active_version,
     get_version,
@@ -120,6 +127,11 @@ __all__ = [
     "audit_events_before",
     "audit_export",
     "audit_tree_rows",
+    "TreeDiverged",
+    "audit_row",
+    "leaf_index",
+    "nodes_many",
+    "sync_tree",
     "clear_tool_approval",
     "count_agents",
     "count_approvals",

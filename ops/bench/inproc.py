@@ -4,9 +4,10 @@
     uv run python ops/bench/inproc.py merkle --runs 5
 
 `gate` örnek manifestleri N kez değerlendirir (CLI'nin aksine yorumlayıcı açılışı
-ölçüye karışmaz). `merkle` mevcut `DATABASE_URL` defterini üç parçaya ayırır:
-satır çekme, yaprak hash'i, ağaç kurulumu — hangisinin baskın olduğu, kökü
-hızlandırmanın nereden geçtiğini söyler.
+ölçüye karışmaz). `merkle` sunum yolunu ölçer: kalıcı düğümlerden kök, dahil etme kanıtı, tutarlılık
+kanıtı — yanında eski "tüm defteri oku ve hash'le" yolunun tek seferlik maliyeti
+karşılaştırma için durur. Eksik yapraklar ilk çağrıda ağaca eklenir; ölçüm öncesi
+`service.root()` bir kez çağrılır.
 """
 
 from __future__ import annotations
@@ -68,8 +69,14 @@ def bench_gate(iterations: int) -> int:
 
 
 def bench_merkle(runs: int) -> int:
+    """Şeffaflık uçlarının sunum yolu: düğümler kalıcı, istek başına O(log n).
+
+    Eski yol (tüm audit_event'i oku, her satırı hash'le, ağacı kur) yalnız karşılaştırma
+    için yanında ölçülür; servis edilen yol değildir.
+    """
     from agent_registry import store
     from agent_registry.db import close_pool
+    from agent_registry.service import transparency as service
     from agent_registry.transparency import leaf_hash, merkle_root
 
     try:
@@ -77,18 +84,24 @@ def bench_merkle(runs: int) -> int:
         if not rows:
             print("defter boş: önce bir şeyler çalıştırın (examples/demo.py) veya satır ekleyin")
             return 2
-        leaves = [leaf_hash(row) for row in rows]
-
-        fetch_ms, _ = _timed(store.audit_tree_rows, runs)
-        hash_ms, _ = _timed(lambda: [leaf_hash(row) for row in rows], runs)
-        tree_ms, _ = _timed(lambda: merkle_root(leaves), runs)
-
         size = len(rows)
+        built = service.root()
+        if built["tree_size"] != size:
+            print(f"ağaç boyutu uyuşmuyor: {built['tree_size']} != {size}")
+            return 2
+
+        root_ms, root_p95 = _timed(service.root, runs)
+        proof_ms, _ = _timed(lambda: service.proof(int(rows[size // 2]["id"])), runs)
+        cons_ms, _ = _timed(lambda: service.consistency(max(1, size // 2)), runs)
+        full_ms, _ = _timed(
+            lambda: merkle_root([leaf_hash(row) for row in store.audit_tree_rows()]), 1
+        )
+
         print(f"yaprak: {size}")
-        print(f"  satır çekme  : {fetch_ms:8.1f} ms  ({fetch_ms / size * 1000:5.2f} µs/yaprak)")
-        print(f"  yaprak hash  : {hash_ms:8.1f} ms  ({hash_ms / size * 1000:5.2f} µs/yaprak)")
-        print(f"  ağaç kurulum : {tree_ms:8.1f} ms  ({tree_ms / size * 1000:5.2f} µs/yaprak)")
-        print(f"  toplam       : {fetch_ms + hash_ms + tree_ms:8.1f} ms")
+        print(f"  kök (düğümlerden)   : {root_ms:8.2f} ms  (p95 {root_p95:.2f} ms)")
+        print(f"  dahil etme kanıtı   : {proof_ms:8.2f} ms")
+        print(f"  tutarlılık kanıtı   : {cons_ms:8.2f} ms")
+        print(f"  eski yol (tüm okuma): {full_ms:8.1f} ms  (istek başına değil; karşılaştırma)")
         return 0
     finally:
         close_pool()

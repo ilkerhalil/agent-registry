@@ -92,32 +92,33 @@ irrelevant (one start per pipeline); in a loop, call `run_gate` directly instead
 
 ## The transparency root
 
-The root is recomputed on every request over the whole ledger — deliberate, since a cached root would
-lie the moment a row is appended. Cost over HTTP, warm, one-shot:
+The root is recomputed on every request — a cached root would lie the moment a row is appended — but
+it is no longer recomputed *from the whole ledger*. Complete Merkle subtrees live in
+`transparency_node`; a request appends any audit rows the tree has not seen (usually none) and folds
+O(log n) stored nodes. Measured in-process on 20,000 audit rows
+(`uv run python ops/bench/inproc.py merkle --runs 25`):
 
-| leaves | median | p95 |
+| call | median | p95 |
 |---|---|---|
-| 1,000 | 32 ms | 44 ms |
-| 5,000 | 113 ms | 121 ms |
-| 10,000 | 222 ms | 273 ms |
-| 20,000 | 454 ms | 479 ms |
+| `service.root()` | 5.5 ms | 10.1 ms |
+| `service.proof(audit_id)` | 8.0 ms | — |
+| `service.consistency(from_size)` | 7.2 ms | — |
+| old path: read every row, hash, build the tree | 539.5 ms | — |
 
-Linear at ~22 µs per leaf, so 100,000 leaves is ~2.3 s and 1,000,000 is ~22 s per request. The
-breakdown at 20,000 leaves says where the time actually goes:
+The first request after an upgrade or a bulk import builds the missing nodes once: **2.5 s for
+20,000 rows** (~0.13 ms per leaf, two batch inserts). After that no audit row is read or hashed on
+the serving path; the cost is a handful of indexed reads and one HMAC. Before this, the profile at
+20,000 leaves was 74% leaf hashing (17.5 µs per leaf: canonical JSON plus SHA-256), 19% Postgres
+fetch and 8% tree construction — which is why the lever was storing the tree, not making its
+construction more incremental.
 
-```
-yaprak: 20000
-  satır çekme  :     88.7 ms  ( 4.43 µs/yaprak)
-  yaprak hash  :    350.4 ms  (17.52 µs/yaprak)
-  ağaç kurulum :     37.3 ms  ( 1.87 µs/yaprak)
-  toplam       :    476.3 ms
-```
-
-**The tree is not the cost.** Hashing every row is 74% of it (17.5 µs per leaf: canonical JSON plus
-SHA-256), the Postgres fetch is 19%, and building the Merkle tree is 8%. Incremental construction
-would shave the smallest term; storing the leaf hash, or caching per-row hashes keyed by `id`, is the
-lever. That is the same conclusion the roadmap's "incremental Merkle" item would have missed if it had
-been implemented first and measured after.
+What the stored tree still checks: the last leaf is re-derived from `audit_event` on every request
+and compared with the stored node — a head row that was changed or deleted answers `503
+transparency_log_diverged`. `transparency_node` itself is append-only (UPDATE/DELETE refused by
+trigger, TRUNCATE only in maintenance mode). What the root does *not* catch on its own is a rewrite
+of a row in the middle of the ledger: that is caught by a verifier who checks an inclusion proof
+against the row's own canonical leaf hash. The same trade every Merkle log makes: the tree is the
+log's state, and the proofs let a third party audit it.
 
 ## What these numbers do not say
 

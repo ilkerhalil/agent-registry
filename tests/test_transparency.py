@@ -15,9 +15,13 @@ from agent_registry.signers import HmacSigner
 from agent_registry.transparency import (
     EMPTY_ROOT,
     consistency_proof,
+    consistency_proof_from_nodes,
     inclusion_proof,
+    inclusion_proof_from_nodes,
     leaf_hash,
     merkle_root,
+    node_hash,
+    root_from_nodes,
     root_payload,
     verify_consistency,
     verify_inclusion,
@@ -266,3 +270,93 @@ def test_runtime_role_cannot_ask_for_consistency(runtime_client) -> None:
         runtime_client.get("/v1/transparency/consistency", params={"from_size": 1}).status_code
         == 403
     )
+
+
+# -- düğüm tabanlı ağaç = dizi tabanlı ağaç -----------------------------------
+#
+# Kalıcı defter yaprakları bellekte tutmuyor: tam alt ağaçlar düğüm olarak saklanıyor.
+# Aşağıdaki testler 33 boyuta kadar her yaprak ve her önek için iki ağacın *aynı*
+# olduğunu kanıtlar; farklı olsaydı eski kökle doğrulanmış bir kanıt yeni kökle
+# doğrulanamazdı.
+
+
+def _node_map(leaves: list[str]) -> dict[tuple[int, int], str]:
+    nodes: dict[tuple[int, int], str] = {}
+    for idx, value in enumerate(leaves):
+        level, position = 0, idx
+        nodes[(0, position)] = value
+        while position % 2 == 1:
+            value = node_hash(nodes[(level, position - 1)], value)
+            level, position = level + 1, position // 2
+            nodes[(level, position)] = value
+    return nodes
+
+
+@pytest.mark.parametrize("size", range(1, 34))
+def test_the_stored_node_tree_is_the_same_tree_as_the_array(size: int) -> None:
+    leaves = [leaf_hash(_leaf(n)) for n in range(size)]
+    nodes = _node_map(leaves)
+    get = lambda level, idx: nodes[(level, idx)]  # noqa: E731
+    root = root_from_nodes(size, get)
+
+    assert root == merkle_root(leaves)
+    for index in range(size):
+        proof = inclusion_proof_from_nodes(size, index, get)
+        assert proof == inclusion_proof(leaves, index), f"size={size} index={index}"
+        assert verify_inclusion(leaves[index], index, proof, root)
+    for from_size in range(1, size + 1):
+        from_root = root_from_nodes(from_size, get)
+        proof = consistency_proof_from_nodes(size, from_size, get)
+        assert from_root == merkle_root(leaves[:from_size])
+        assert proof == consistency_proof(leaves, from_size), f"from={from_size} to={size}"
+        assert verify_consistency(from_size, from_root, size, root, proof)
+
+
+def test_root_is_not_recomputed_from_the_audit_table(client, security_client, monkeypatch) -> None:
+    """İkinci kök isteği audit_event'i taramaz; ağaç kalıcı düğümlerden kurulur."""
+    from agent_registry import store
+
+    client.post(
+        "/v1/agents",
+        json={
+            "name": "claim-triage",
+            "tenant": "denizbank",
+            "owner_team": "hasar-operasyon",
+            "purpose": "Hasar ihbarını branşa yönlendirir",
+        },
+    )
+    first = security_client.get("/v1/transparency/root").json()
+
+    def _no_scan() -> list:
+        raise AssertionError("audit_tree_rows called")
+
+    monkeypatch.setattr(store, "audit_tree_rows", _no_scan)
+    second = security_client.get("/v1/transparency/root").json()
+
+    assert second["tree_size"] == first["tree_size"] == 1
+    assert second["root_hash"] == first["root_hash"]
+
+
+def test_a_new_audit_event_is_appended_incrementally(client, security_client) -> None:
+    """Ağaçta yaprak olmayan yeni satır eklenince kök bir adım büyür; sıra bozulmaz."""
+    for n in range(3):
+        client.post(
+            "/v1/agents",
+            json={
+                "name": f"agent-{n}",
+                "tenant": "denizbank",
+                "owner_team": "hasar-operasyon",
+                "purpose": "Hasar ihbarını branşa yönlendirir",
+            },
+        )
+        body = security_client.get("/v1/transparency/root").json()
+        assert body["tree_size"] == n + 1
+        events = security_client.get("/v1/audit").json()["events"]
+        leaf_ids = {event["id"] for event in events if event["action"] == "agent.register"}
+        for audit_id in leaf_ids:
+            proof = security_client.get(
+                "/v1/transparency/proof", params={"audit_id": audit_id}
+            ).json()
+            assert verify_inclusion(
+                proof["leaf_hash"], proof["index"], proof["proof"], body["root_hash"]
+            )

@@ -46,6 +46,12 @@ They cannot quietly rewrite history: a Postgres trigger rejects `UPDATE` and `DE
 verify that a row is in the tree the registry published — a deleted row breaks consistency between
 two published roots.
 
+The tree's complete subtrees are stored in `transparency_node` (append-only, trigger-guarded) so a
+request does not re-read the ledger; the head leaf is re-derived from `audit_event` every time and a
+mismatch answers `503 transparency_log_diverged`. **Rewriting a row in the middle** of the ledger is
+not noticed by the root alone — it is caught by an inclusion proof checked against that row's own
+leaf hash (the `/proof` response carries both), or by comparing the exported JSONL.
+
 **Residual risk:** someone with superuser rights can disable the trigger or restore an older dump.
 The answer is the exported JSONL (`GET /v1/export/audit`, `docket archive-audit`) shipped to storage
 you do not administer from the same account. That is an operational control, not a code one.

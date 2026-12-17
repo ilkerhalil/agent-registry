@@ -122,7 +122,7 @@ def _clean():
         # audit_event TRUNCATE koruması yalnız bakım modunda açılır.
         conn.execute("SET LOCAL registry.maintenance = 'on'")
         conn.execute(
-            "TRUNCATE revocation_event, decision, webhook_delivery, webhook, "
+            "TRUNCATE revocation_event, decision, webhook_delivery, webhook, transparency_node, "
             "runtime_attestation, audit_event, promotion_approval, dependency, promotion, "
             "deployment, agent_version, agent, tool_observation, mcp_server, "
             "skill_catalog, tool_catalog, model_catalog, team_catalog, policy "

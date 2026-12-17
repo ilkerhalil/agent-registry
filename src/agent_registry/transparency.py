@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hmac
 import json
+from collections.abc import Callable
 from hashlib import sha256
 from typing import Any
 
@@ -55,6 +56,10 @@ def leaf_hash(row: dict[str, Any]) -> str:
 
 def _node(left: str, right: str) -> str:
     return "sha256:" + sha256((NODE_PREFIX + left + "|" + right).encode("utf-8")).hexdigest()
+
+
+# Düğüm tabanlı ağaç ve store aynı birleştirmeyi kullanır; genel ad.
+node_hash = _node
 
 
 def _levels(leaves: list[str]) -> list[list[str]]:
@@ -203,3 +208,90 @@ def verify_consistency(
         and hmac.compare_digest(old_node, from_root)
         and hmac.compare_digest(new_node, to_root)
     )
+
+
+# -- düğüm tabanlı ağaç (kalıcı şeffaflık defteri) ------------------------------
+#
+# Aşağıdaki fonksiyonlar yaprakları bellekte tutmaz: bir (seviye, sıra) düğümünü
+# `get(level, idx)` ile okurlar. Şekil, yukarıdaki dizi tabanlı ağaçla birebir aynıdır
+# (tam bloklar düğüm olarak saklanır, eksik sağ kenar okuma anında birleştirilir);
+# test_transparency bunu her boyut için karşılaştırır.
+
+GetNode = Callable[[int, int], str]
+
+
+def _need(get: GetNode, level: int, idx: int) -> str:
+    value = get(level, idx)
+    if value is None:
+        raise KeyError(f"transparency node ({level}, {idx}) is missing")
+    return value
+
+
+def range_root(start: int, end: int, get: GetNode) -> str:
+    """`[start, end)` aralığının RFC 6962 kökü.
+
+    Aralık hizalı tam bloklara ayrılır (soldan büyükten küçüğe), sağdan sola birleştirilir:
+    `node(blok1, node(blok2, ...))` — ağaç dizisinin verdiği şeklin aynısı.
+    """
+    blocks: list[tuple[int, int]] = []
+    position = start
+    while position < end:
+        remaining = end - position
+        alignment = (
+            (position & -position).bit_length() - 1 if position else remaining.bit_length() - 1
+        )
+        level = min(alignment, remaining.bit_length() - 1)
+        blocks.append((level, position >> level))
+        position += 1 << level
+    root = _need(get, *blocks[-1])
+    for level, idx in reversed(blocks[:-1]):
+        root = _node(_need(get, level, idx), root)
+    return root
+
+
+def root_from_nodes(size: int, get: GetNode) -> str:
+    if size == 0:
+        return EMPTY_ROOT
+    return range_root(0, size, get)
+
+
+def inclusion_proof_from_nodes(size: int, index: int, get: GetNode) -> list[dict[str, str]]:
+    if not 0 <= index < size:
+        raise IndexError(f"leaf index {index} is outside a tree of size {size}")
+    proof: list[dict[str, str]] = []
+    for level in range((size - 1).bit_length()):
+        block = 1 << level
+        position = index >> level
+        if position % 2 == 1:
+            proof.append({"side": "left", "hash": _need(get, level, position - 1)})
+        elif (position + 1) * block < size:
+            right = range_root((position + 1) * block, min((position + 2) * block, size), get)
+            proof.append({"side": "right", "hash": right})
+    return proof
+
+
+def _consistent_subproof_nodes(
+    m: int, start: int, size: int, complete: bool, get: GetNode
+) -> list[str]:
+    if m == size:
+        return [] if complete else [range_root(start, start + size, get)]
+    split = 1
+    while split * 2 < size:
+        split *= 2
+    if m <= split:
+        return [
+            *_consistent_subproof_nodes(m, start, split, complete, get),
+            range_root(start + split, start + size, get),
+        ]
+    return [
+        *_consistent_subproof_nodes(m - split, start + split, size - split, False, get),
+        range_root(start, start + split, get),
+    ]
+
+
+def consistency_proof_from_nodes(size: int, from_size: int, get: GetNode) -> list[str]:
+    if not 1 <= from_size <= size:
+        raise IndexError(f"from_size {from_size} is outside a tree of size {size}")
+    if from_size == size:
+        return []
+    return _consistent_subproof_nodes(from_size, 0, size, True, get)
