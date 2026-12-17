@@ -19,7 +19,7 @@ So I built a registry the runtime is forced to obey:
 
 Repo: https://github.com/ilkerhalil/agent-registry
 
-666 tests across the four packages (`docket-server` 559, plus sdk 21, runner 52, evalkit 34), 92% line
+676 tests across the four packages (`docket-server` 559, plus sdk 21, runner 62, evalkit 34), 92% line
 coverage on the server, Postgres 16 in CI, cosign installed so the signature tests run instead of
 skipping.
 

@@ -1,6 +1,6 @@
 # Publishing docket to PyPI
 
-Four distributions, one order. All four are on the index: `docket-sdk` and `docket-runner` at `0.1.2`,
+Four distributions, one order. All four are on the index: `docket-sdk` and `docket-runner` at `0.1.3`,
 `docket-evalkit` at `0.1.1`, and `docket-server` at `0.6.0`.
 
 The server was the last one out, and not by choice. Its wheel carried no `sql/` and no `catalogs/`,
@@ -11,8 +11,8 @@ working install path, not a stub.
 
 | Distribution | Repository | Import | CLI | Version |
 |---|---|---|---|---|
-| `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.1.2 |
-| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.2 |
+| `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.1.3 |
+| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.3 |
 | `docket-evalkit` | `evalkit` | `docket_evalkit` | `docket-evalkit` | 0.1.1 |
 | `docket-server` | `agent-registry` | `agent_registry` | `docket` | 0.6.0 |
 
@@ -40,7 +40,7 @@ publisher*:
 - Workflow name: `publish.yml`
 - Environment name: `pypi`
 
-Shipped: `docket-sdk` and `docket-runner` at `0.1.2`, `docket-evalkit` at `0.1.1`, `docket-server` at
+Shipped: `docket-sdk` and `docket-runner` at `0.1.3`, `docket-evalkit` at `0.1.1`, `docket-server` at
 `0.6.0` — all published by tag from their repositories. The pending publishers converted into normal
 trusted publishers on first use, so the next release needs **no PyPI form at all** — bump `version`
 in `pyproject.toml`, commit, push, then tag the same commit:

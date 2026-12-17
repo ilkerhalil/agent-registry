@@ -193,7 +193,7 @@ pip install docket-evalkit    # produce the eval evidence the gate accepts
 pip install docket-server     # the control plane (docket init-db && docket serve)
 ```
 
-Verified from a clean virtualenv: `0.1.2` for the sdk and the runner, `0.1.1` for the evalkit,
+Verified from a clean virtualenv: `0.1.3` for the sdk and the runner, `0.1.1` for the evalkit,
 `0.6.0` for the server; the server install runs `init-db` (22 migrations), `doctor`, `import-mcp` and
 `serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
