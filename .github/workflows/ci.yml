@@ -226,7 +226,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:8100/healthz
-          for path in /v1/catalogs/tools /v1/catalogs/models /v1/catalogs/servers; do
+          for path in /v1/catalogs/tools /v1/catalogs/skills /v1/catalogs/models /v1/catalogs/servers; do
             code=$(curl -s -o /tmp/body -w '%{http_code}' \
               -H "Authorization: Bearer pub-ci" "http://127.0.0.1:8100${path}")
             echo "${path} → ${code}"
