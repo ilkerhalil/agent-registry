@@ -250,9 +250,9 @@ def run_gate(
         if server is None:
             server_problems.append(f"{name} names unregistered server {server_name}")
         elif server.get("status") != "approved":
-            server_problems.append(
-                f"{name} is served by {server_name}, which is {server.get('status')}"
-            )
+            status = server.get("status")
+            label = "pending approval" if status == "pending" else status
+            server_problems.append(f"{name} is served by {server_name}, which is {label}")
     if server_problems:
         checks.append(Check("tool_server", False, "; ".join(sorted(server_problems))))
     else:

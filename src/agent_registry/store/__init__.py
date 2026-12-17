@@ -65,6 +65,7 @@ from .mcp_servers import (
     list_servers,
     revoke_server,
     tools_of_server,
+    upsert_imported_server,
     upsert_server,
 )
 from .metrics import (
@@ -165,6 +166,7 @@ __all__ = [
     "list_skills",
     "upsert_skill",
     "revoke_server",
+    "upsert_imported_server",
     "tool_observations",
     "tools_of_server",
     "upsert_server",

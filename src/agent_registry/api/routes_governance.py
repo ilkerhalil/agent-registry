@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Query
 
 from .. import service, store
-from ..auth import require_role
+from ..auth import require_role, require_tenant
 from ..service import RegistryError
 from .deps import PrincipalDep, catalog_tenant
 from .schemas import (
@@ -347,3 +347,32 @@ def delete_skill(name: str, principal: PrincipalDep, tenant: str | None = Query(
     return service.delete_skill_catalog(
         catalog_tenant(principal, tenant), name, actor=principal.actor
     )
+
+
+@router.get("/v1/agents/{tenant}/{name}/versions/{semver}/policy")
+def export_version_policy(
+    tenant: str,
+    name: str,
+    semver: str,
+    principal: PrincipalDep,
+    format: str = Query(default="cedar"),
+    env: str = Query(default="prod"),
+    region: str | None = Query(default=None),
+):
+    """Manifestin verdiği yetkiyi Cedar/Rego olarak verir — gateway'lerde aynı karar uygulanabilsin.
+
+    Yanıt deterministik: `policy_hash`, metnin kendisinden türetilir ve CI'da çivilenebilir.
+    Sürüm yürürlükte değilse politika her şeyi reddeder (`forbid (principal, action, resource)`),
+    böylece "eski sürümün politikası hâlâ geçerli" kazası olmaz.
+    """
+    require_role(principal, "publisher", "security", "runtime")
+    require_tenant(principal, tenant)
+    result = service.export_policy(tenant, name, semver, env=env, fmt=format, region=region)
+    store.insert_audit(
+        actor=principal.actor,
+        action="policy.export",
+        object_type="agent_version",
+        object_id=f"{tenant}/{name}/{semver}",
+        detail={"format": format, "env": env, "policy_hash": result["policy_hash"]},
+    )
+    return result

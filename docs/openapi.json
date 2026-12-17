@@ -4813,6 +4813,162 @@
         }
       }
     },
+    "/v1/agents/{tenant}/{name}/versions/{semver}/policy": {
+      "get": {
+        "summary": "Export Version Policy",
+        "description": "Manifestin verdi\u011fi yetkiyi Cedar/Rego olarak verir \u2014 gateway'lerde ayn\u0131 karar uygulanabilsin.\n\nYan\u0131t deterministik: `policy_hash`, metnin kendisinden t\u00fcretilir ve CI'da \u00e7ivilenebilir.\nS\u00fcr\u00fcm y\u00fcr\u00fcrl\u00fckte de\u011filse politika her \u015feyi reddeder (`forbid (principal, action, resource)`),\nb\u00f6ylece \"eski s\u00fcr\u00fcm\u00fcn politikas\u0131 h\u00e2l\u00e2 ge\u00e7erli\" kazas\u0131 olmaz.",
+        "operationId": "export_version_policy_v1_agents__tenant___name__versions__semver__policy_get",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "semver",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Semver"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "cedar",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "env",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "prod",
+              "title": "Env"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-client-cert-subject",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "name": "x-client-cert-roles",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "name": "x-client-cert-tenants",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "summary": "Metrics",

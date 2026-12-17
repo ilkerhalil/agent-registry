@@ -71,6 +71,12 @@ class Settings(BaseSettings):
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
     oidc_hs256_secret: str | None = None
+    # IdP'ler aynı şeyi farklı adla söyler: Keycloak `realm_access.roles`, Entra `roles`,
+    # GitLab `groups`. Nokta yolu desteklenir; bilinmeyen rol adları sessizce düşer.
+    oidc_roles_claim: str = "roles"
+    oidc_tenants_claim: str = "tenants"
+    oidc_jwks_ttl: float = 300.0
+    oidc_jwks_timeout: float = 10.0
     # Yalnız güvenilen TLS sonlandırıcı arkasında: istemci sertifikası başlıkları.
     trust_client_cert_header: bool = False
     api_keys: dict[str, ApiKey] = Field(default_factory=dict, validation_alias="REGISTRY_API_KEYS")

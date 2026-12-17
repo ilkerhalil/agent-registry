@@ -8,6 +8,7 @@ ya ✓ ya ✗ üretir.
 from __future__ import annotations
 
 import json
+import urllib.request
 from dataclasses import dataclass
 
 from . import store
@@ -61,9 +62,37 @@ def _config_checks() -> list[Finding]:
                 Finding("region_failover", False, f"REGION_FAILOVER is not JSON: {exc}")
             )
 
+    if settings.oidc_enabled:
+        findings.append(_oidc_check(settings))
     if settings.eval_require_attestation:
         findings.append(Finding("eval_attestation", True, "signed eval evidence required"))
     return findings
+
+
+def _oidc_check(settings) -> Finding:
+    """IdP'ye ulaşılabiliyor mu? 401'i gece yarısı öğrenmek yerine kurulumda öğrenmek daha iyi."""
+    if settings.oidc_hs256_secret:
+        return Finding("oidc", True, "HS256 (shared secret); JWKS not used")
+    if not settings.oidc_jwks_url:
+        return Finding(
+            "oidc", False, "OIDC_ISSUER is set but no OIDC_JWKS_URL or OIDC_HS256_SECRET"
+        )
+    if not settings.oidc_audience:
+        return Finding("oidc", False, "OIDC_JWKS_URL is set but OIDC_AUDIENCE is empty")
+    try:
+        with urllib.request.urlopen(  # noqa: S310
+            settings.oidc_jwks_url, timeout=settings.oidc_jwks_timeout
+        ) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001 — doctor raporlar, yükseltmez
+        return Finding("oidc", False, f"cannot read {settings.oidc_jwks_url}: {exc}")
+    keys = payload.get("keys") if isinstance(payload, dict) else None
+    if not keys:
+        return Finding("oidc", False, f"{settings.oidc_jwks_url} returned no keys")
+    claims = f"{settings.oidc_roles_claim}/{settings.oidc_tenants_claim}"
+    return Finding(
+        "oidc", True, f"{len(keys)} key(s), claims {claims}, audience {settings.oidc_audience}"
+    )
 
 
 def _schema_checks() -> list[Finding]:

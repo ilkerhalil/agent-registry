@@ -168,6 +168,8 @@ command that answers it in this repo:
 | Did a tool change since we approved it? | `GET /v1/catalogs/tools/{name}/observations` |
 | Which agents declare this skill, before I delete it? | `GET /v1/catalogs/skills/{name}/impact` |
 | What does this skill require, and who owns it? | `GET /v1/catalogs/skills/{name}` |
+| What does this agent's grant allow, in a language my gateway runs? | `GET /v1/agents/{tenant}/{name}/versions/{semver}/policy?format=cedar` |
+| Which servers arrived from an upstream registry and are waiting for me? | `GET /v1/catalogs/servers` (`status: pending`), or `docket import-mcp --dry-run` |
 | What changed on the day of the incident? | `GET /v1/export/audit?tenant=&since=&until=` |
 | Is the install healthy? | `docket doctor` |
 | Which rules allowed this promotion? | the promotion row's `policy_hash`, plus `docket policy export` |

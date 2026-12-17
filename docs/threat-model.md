@@ -122,7 +122,12 @@ be discovered.
    present a new fingerprint without anything comparing it to the old one.
 3. *First approval.* Nothing compares the schema you approve to the one described in the PR. A reviewer
    who approves `sha256:…` without reading the tool's parameters has approved a name.
-4. *A skill whose prompt nobody reads.* Checks 9 and 10 prove the skill exists and that its scopes are
+4. *A poisoned upstream catalogue.* `import-mcp` trusts the registry it points at. An attacker who
+   controls the URL, the network path, or the upstream registry itself can add a server entry; it
+   arrives as `pending`, so it cannot promote anything, but it does occupy the name and it appears in
+   the catalogue a reviewer reads. The fingerprint fixes which text was imported, not who wrote it —
+   the review of `PUT /v1/catalogs/servers/{name}` is the only place authorship is judged.
+5. *A skill whose prompt nobody reads.* Checks 9 and 10 prove the skill exists and that its scopes are
    declared; they say nothing about its text. A skill whose instructions contradict the human gate can be
    owned, approved and scope-correct. Treat `PUT /v1/catalogs/skills/{name}` as a code review: the
    catalogue records accountability, not safety.

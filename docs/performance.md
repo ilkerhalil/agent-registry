@@ -75,9 +75,9 @@ Twelve checks over a manifest and its eval evidence, in-process, 200 iterations 
 
 | manifest | result | checks | median | p95 |
 |---|---|---|---|---|
-| `claim-triage.manifest.yaml` | PASS | 12 | 0.071 ms | 0.084 ms |
-| `kb-rag.manifest.yaml` | PASS | 12 | 0.071 ms | 0.082 ms |
-| `support-triage.manifest.yaml` | PASS | 12 | 0.071 ms | 0.083 ms |
+| `claim-triage.manifest.yaml` | PASS | 12 | 0.069 ms | 0.082 ms |
+| `kb-rag.manifest.yaml` | PASS | 12 | 0.069 ms | 0.079 ms |
+| `support-triage.manifest.yaml` | PASS | 12 | 0.070 ms | 0.080 ms |
 
 The gate is free. What costs half a second is the CLI process:
 
@@ -139,7 +139,7 @@ RAM     125 GB
 Kernel  Linux 7.0.0-42-generic
 Python  3.14.2 (uv)
 DB      postgres:16-alpine in Docker, 127.0.0.1:5433
-Server  docket 0.4.0, uvicorn single worker, 127.0.0.1
+Server  docket 0.5.0, uvicorn single worker, 127.0.0.1
 Load    grafana/k6:0.54.0 in Docker with --network host
 ```
 

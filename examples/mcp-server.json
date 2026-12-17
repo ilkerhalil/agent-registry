@@ -1,0 +1,17 @@
+{
+  "name": "io.github.example/claims-kb",
+  "description": "Read-only knowledge base over claim handling rules",
+  "version": "1.4.0",
+  "repository": {
+    "url": "https://github.com/example/claims-kb",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@example/claims-kb-mcp",
+      "version": "1.4.0",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

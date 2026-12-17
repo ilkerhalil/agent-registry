@@ -280,6 +280,49 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_import_mcp(args) -> int:
+    """Dış katalogdan sunucu içe alır; hiçbir satırı onaylamaz."""
+    from .service import import_mcp as importer
+
+    origin_url = args.from_registry.rstrip("/") if args.from_registry else None
+    if origin_url:
+        servers = importer.fetch_registry(origin_url, limit=args.limit)
+        source = "mcp-registry"
+    else:
+        servers = importer.read_file(args.from_file)
+        source = "file"
+
+    report = importer.import_servers(
+        servers,
+        tenant=args.tenant,
+        source=source,
+        source_url=origin_url or args.from_file,
+        actor=args.actor,
+        dry_run=args.dry_run,
+    )
+    if args.json:
+        print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+    else:
+        verb = "would import" if args.dry_run else "imported"
+        print(
+            f"{verb} {len(report.inserted)} new, {len(report.updated)} updated, "
+            f"{len(report.unchanged)} unchanged, {len(report.skipped)} skipped"
+        )
+        for entry in report.skipped:
+            print(f"  skipped {entry.get('name') or '?'}: {entry['reason']}")
+        if report.approved_untouched:
+            print(
+                "  still approved with a new fingerprint (a human should re-review): "
+                + ", ".join(sorted(report.approved_untouched))
+            )
+        if not args.dry_run and (report.inserted or report.updated):
+            print(
+                "every imported server is pending: approve with "
+                "PUT /v1/catalogs/servers/{name} before its tools can promote"
+            )
+    return 0
+
+
 def cmd_expire_approvals(_args) -> int:
     expired = store.expire_pending_promotions()
     print(f"expired {len(expired)} pending promotion(s)")
@@ -591,6 +634,17 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--tenant")
     export.add_argument("--out", "-o")
     export.set_defaults(func=cmd_policy_export)
+
+    s = sub.add_parser("import-mcp", help="import MCP servers from a registry or a file")
+    source = s.add_mutually_exclusive_group(required=True)
+    source.add_argument("--from-registry", help="base URL of an MCP Registry API, e.g. http://host")
+    source.add_argument("--from-file", help='a server.json, an array, or {"servers": [...]}')
+    s.add_argument("--tenant", default="*")
+    s.add_argument("--actor", default="cli")
+    s.add_argument("--limit", type=int, default=200)
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_import_mcp)
 
     s = sub.add_parser("doctor", help="check config, schema and state before running")
     s.set_defaults(func=cmd_doctor)

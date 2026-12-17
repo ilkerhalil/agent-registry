@@ -31,6 +31,7 @@ from .mcp_servers import server_detail, servers
 from .mcp_servers import upsert_server as upsert_mcp_server
 from .observations import observations, record_observation
 from .policies import list_policies, upsert_policy
+from .policy_export import policy_for as export_policy
 from .registry import (
     create_version,
     eval_evidence,
@@ -52,6 +53,7 @@ from .webhooks import list_webhooks, upsert_webhook
 __all__ = [
     "RegistryError",
     "delete_skill_catalog",
+    "export_policy",
     "skill_detail",
     "skills",
     "upsert_skill_catalog",

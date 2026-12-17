@@ -244,6 +244,20 @@ jobs:
             -d '{"schema_hash":"sha256:'"$(printf 'a%.0s' $(seq 64))"'","server":"ci-mcp"}' > /tmp/obs
           grep -q '"drifted": *false' /tmp/obs || cat /tmp/obs
 
+      - name: The federation CLI reads a server.json without approving it
+        run: |
+          set -eu
+          out=$(uv run docket import-mcp --from-file examples/mcp-server.json \
+            --tenant acme --actor ci --json)
+          echo "$out"
+          echo "$out" | grep -q '"inserted"' || exit 1
+          count=$(psql "$DATABASE_URL" -tAc \
+            "SELECT count(*) FROM mcp_server WHERE status = 'pending'")
+          [ "$count" -ge 1 ] || { echo "expected a pending row, got $count"; exit 1; }
+          approved=$(psql "$DATABASE_URL" -tAc \
+            "SELECT count(*) FROM mcp_server WHERE status = 'approved' AND source = 'file'")
+          [ "$approved" -eq 0 ] || { echo "import approved a row"; exit 1; }
+
   load:
     runs-on: ubuntu-latest
 

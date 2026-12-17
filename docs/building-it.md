@@ -132,7 +132,7 @@ manifest, its grant and its scopes ends up calling something nobody approved.
 
 I found the first half of this the way these things are usually found — by trying to break it, not by
 reading it. `branch_assign` writes to branches. Its manifest declared `claims:read` and
-`branches:read`. The gate passed all eight checks, because the check named `tools` asked whether the
+`branches:read`. The gate passed every check it had at the time, because the check named `tools` asked whether the
 name was in the catalogue and nothing else. The reproduction is four lines of YAML and one command,
 and it turned into the ninth check: every tool's `required_scopes` must fit inside the manifest's
 `data_scopes`, and a tool that declares nothing fails closed, because *unknown is not free*.
@@ -180,8 +180,15 @@ its own tests" is not a statement about the seam.
   documented failover runbook do not.
 - **Freeze depends on cooperation.** A process that does not call the SDK is outside the contract;
   the answer to that is network policy, not more manifest.
-- **An MCP server is recorded, not enforced.** Nothing yet refuses an agent whose tool points at a
-  revoked server, and a re-registered server can present a new fingerprint unnoticed.
+- **An MCP server is enforced at promotion, not at call time.** Check 8 refuses a manifest whose tool
+  is served by an unregistered, pending or revoked server, and a re-registered server shows up as a
+  fingerprint change — but a version promoted before the revocation keeps running.
+- **Federation is metadata only.** `import-mcp` brings names, transports and endpoints; the registry
+  publishes no tool schemas, so the tools still arrive through schema observation. An import cannot
+  delete, and a `server.json` is not signed — the fingerprint proves "same text", not "same author".
+- **The exported policy is not evaluated here.** docket emits Cedar or Rego and has no evaluator; the
+  enforcement happens only if a gateway is actually wired to it. Without that, the grant remains a
+  document the agent is trusted to respect.
 - **The npm package is not published.** `@agent-registry/sdk` is built and tested; publishing needs an
   org and a granular token that only the account owner can create.
 

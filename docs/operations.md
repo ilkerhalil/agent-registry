@@ -180,3 +180,32 @@ an unapplied migration, an expired pending approval or a freeze somebody forgot 
   the record that survives.
 - **Post-incident export.** `GET /v1/export/audit?tenant=&since=&until=` gives JSONL for exactly the
   window; attach it to the incident, not to a dashboard screenshot.
+
+## Feeding the catalogue from outside
+
+```bash
+# what would change, without writing
+docket import-mcp --from-registry https://registry.modelcontextprotocol.io --tenant acme --dry-run
+
+# import (everything lands as `pending`)
+docket import-mcp --from-registry https://registry.modelcontextprotocol.io --tenant acme
+
+# approve one, now its tools can promote
+curl -X PUT $REGISTRY/v1/catalogs/servers/io.github.example%2Fdocs \
+  -H "authorization: Bearer $PUBLISHER_KEY" -H "content-type: application/json" \
+  -d '{"transport":"stdio","endpoint":"npm:@example/docs-mcp"}'
+```
+
+An import that never gets approved is visible, not harmless: the gate reports
+`which is pending approval` for every manifest that uses its tools. See
+[federation.md](federation.md) for the mapping and the limits.
+
+## Handing the grant to a gateway
+
+```bash
+curl "$REGISTRY/v1/agents/acme/support-bot/versions/1.4.0/policy?format=cedar&env=prod" \
+  -H "authorization: Bearer $PUBLISHER_KEY" | jq -r .policy > support-bot.cedar
+```
+
+Pin `policy_hash` next to `manifest_hash` in CI; both move together because both come from the
+manifest. See [policy-export.md](policy-export.md).

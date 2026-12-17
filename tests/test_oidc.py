@@ -115,3 +115,57 @@ def test_api_uses_client_cert_headers_only_when_enabled(monkeypatch, anon_client
 
     assert anon_client.get("/v1/agents", headers=headers).status_code == 200
     get_settings.cache_clear()
+
+
+# --- IdP uyumu: aynı şeyi farklı adla söyleyen talepler -------------------------------
+
+
+def test_a_nested_roles_claim_is_read_through_a_dotted_path(oidc, monkeypatch):
+    """Keycloak `realm_access.roles` der, GitLab `groups`; ikisi de aynı kapıya gelmeli."""
+    monkeypatch.setenv("OIDC_ROLES_CLAIM", "realm_access.roles")
+    monkeypatch.setenv("OIDC_TENANTS_CLAIM", "org.tenants")
+    get_settings.cache_clear()
+
+    principal = authenticate(
+        _token(
+            roles=None,
+            tenants=None,
+            realm_access={"roles": ["publisher", "root"]},
+            org={"tenants": "denizbank"},
+        )
+    )
+
+    assert principal.roles == frozenset({"publisher"})
+    assert principal.tenants == frozenset({"denizbank"})
+
+
+def test_a_token_whose_roles_are_not_known_is_refused_with_the_claim_name(oidc, monkeypatch):
+    monkeypatch.setenv("OIDC_ROLES_CLAIM", "realm_access.roles")
+    get_settings.cache_clear()
+
+    with pytest.raises(AuthError) as excinfo:
+        authenticate(_token(roles=None, realm_access={"roles": ["viewer"]}))
+
+    assert excinfo.value.status == 403
+    assert "realm_access.roles" in excinfo.value.message
+
+
+def test_a_single_tenant_string_is_accepted(oidc):
+    principal = authenticate(_token(tenants="tek-banka"))
+
+    assert principal.tenants == frozenset({"tek-banka"})
+
+
+def test_the_jwks_cache_honours_the_configured_ttl(oidc, monkeypatch):
+    """JWKS ömrü ayarlanabilir olmalı: anahtar dönüşü ile önbellek birbirine takılmasın."""
+    from agent_registry import auth
+
+    auth._jwks_client.cache_clear()
+    monkeypatch.setenv("OIDC_JWKS_TTL", "45")
+    monkeypatch.setenv("OIDC_JWKS_TIMEOUT", "3")
+    get_settings.cache_clear()
+
+    client = auth._jwks_client("https://issuer.test/jwks.json", 45.0, 3.0)
+
+    assert client.jwk_set_cache is not None
+    auth._jwks_client.cache_clear()

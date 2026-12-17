@@ -87,7 +87,7 @@ sits in every agent's start-up path.
 
 What that costs in wall-clock time, measured on one worker with the database on the same host: a
 resolve holds **p95 under 100 ms up to ~75 requests/second** (27 ms median at one concurrent caller),
-the twelve gate checks take **0.071 ms**, and the transparency root costs **22 µs per audit leaf** —
+the twelve gate checks take **0.070 ms**, and the transparency root costs **22 µs per audit leaf** —
 454 ms at 20,000 leaves, linear, because it is recomputed on every request. The numbers, the machine
 and the three scripts that produce them: [**docs/performance.md**](docs/performance.md).
 
@@ -121,6 +121,8 @@ docker compose up -d db          # Postgres 16 on 127.0.0.1:5433
 uv sync --extra dev
 uv run docket init-db            # → schema applied
 uv run docket doctor             # → RESULT: OK, or the reason it will not run
+uv run docket import-mcp --from-registry https://registry.modelcontextprotocol.io \
+  --tenant acme --dry-run        # → what a federated catalogue would add (pending, never approved)
 uv run python examples/demo.py   # register → version → eval → promote → resolve → audit
 ```
 
@@ -712,6 +714,42 @@ Missing annotations, a resolve failure, or a version/hash mismatch deny the pod.
 `ops/k8s/helm/agent-registry` deploys the registry, the webhook and the webhook configuration;
 enable enforcement per namespace with the `agent-registry.io/enforce=true` label.
 
+## Interop: the catalogue can be federated, the grant can be enforced elsewhere
+
+Two limits docket used to state and not solve: the catalogue only knew what you typed, and the grant
+was enforced by nothing but the agent's honesty.
+
+**Federation.** `docket import-mcp` reads the official MCP Registry API or a `server.json` file and
+writes `mcp_server` rows — always as `pending`. The gate accepts only `approved`, so an imported server
+cannot promote anything until a human says so:
+
+```
+$ uv run docket import-mcp --from-registry https://registry.modelcontextprotocol.io --tenant acme
+imported 2 new, 0 updated, 0 unchanged, 1 skipped
+every imported server is pending: approve with PUT /v1/catalogs/servers/{name} before its tools can promote
+```
+
+A re-sync never resurrects a revoked server and never silently re-approves a changed one: the report
+lists `approved_untouched` so a human re-reads what they approved. Details and limits:
+[docs/federation.md](docs/federation.md).
+
+**Enforcement elsewhere.** docket is not a gateway, so it exports the decision instead:
+
+```
+GET /v1/agents/denizbank/claim-triage/versions/2.3.1/policy?format=cedar&env=prod
+→ { "in_force": true, "policy": "permit ( … ) when { context.scopes.contains(\"claims:read\") … }",
+    "policy_hash": "sha256:…" }
+```
+
+Cedar or Rego, deterministic, hash-pinnable in CI. If the version is not in force the export is
+`forbid (principal, action, resource);` — a stale pipeline cannot keep granting yesterday's access.
+Wire it into ToolHive, agentgateway's policy hook, or an Envoy `ext_authz` filter in front of OPA:
+[docs/policy-export.md](docs/policy-export.md).
+
+**Identity.** OIDC was already there; it now speaks the dialects IdPs actually use — `roles` or
+`realm_access.roles`, `tenants` or `org.tenants`, configurable through `OIDC_ROLES_CLAIM` /
+`OIDC_TENANTS_CLAIM` — and `docket doctor` calls the JWKS endpoint before you find out at 3 a.m.
+
 ## Evidence: every claim, and the command that produces it
 
 This page is written to be checked, not believed:
@@ -725,6 +763,8 @@ This page is written to be checked, not believed:
 | A refusal can be explained field by field | `uv run docket explain <decision_id>` |
 | Cost is reported per agent and model | `uv run docket cost --tenant …` |
 | The install is healthy before it is used | `uv run docket doctor` |
+| The grant can be enforced by a gateway, not just trusted | `GET /v1/agents/{tenant}/{name}/versions/{semver}/policy?format=cedar` |
+| A catalogue can be federated without being trusted | `uv run docket import-mcp --from-registry … --dry-run` |
 | Audit events cannot be edited or deleted | `tests/test_audit.py` (trigger rejects `UPDATE`/`DELETE`) |
 | Two simultaneous promotions leave one active version | `tests/test_concurrency.py` |
 
@@ -767,7 +807,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 501 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 534 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -816,7 +856,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          501 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          534 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result

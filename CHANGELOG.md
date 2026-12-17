@@ -4,6 +4,26 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.5.0
+
+The interop round: a catalogue that can be fed from outside, a grant that can be enforced outside,
+and OIDC that speaks the dialects identity providers actually use.
+
+- **`docket import-mcp`** — reads the official MCP Registry API (`/v0/servers`, cursor-paged) or a
+  `server.json`, and writes `mcp_server` rows as **`pending`**. The gate accepts only `approved`, so a
+  federated catalogue cannot approve itself. A re-sync never resurrects a `revoked` server; a changed
+  fingerprint on an approved one is reported as `approved_untouched`, not silently re-approved.
+  `sql/022_mcp_federation.sql` adds the `pending` status plus `source`/`source_url`/`imported_at`.
+- **`GET /v1/agents/{tenant}/{name}/versions/{semver}/policy?format=cedar|rego`** — the manifest's
+  capability as a policy for a gateway. Deterministic text, `policy_hash` pinnable in CI, and
+  `forbid (principal, action, resource);` when the version is not in force. Audited as
+  `policy.export`.
+- **OIDC claim mapping** — `OIDC_ROLES_CLAIM` / `OIDC_TENANTS_CLAIM` accept dotted paths
+  (`realm_access.roles`, `org.tenants`), and `docket doctor` now checks the JWKS endpoint, its key
+  count and the configured claim names before traffic does.
+- New gate message: a tool on a `pending` server fails as "which is pending approval", not as a
+  generic status.
+
 ## 0.4.0
 
 The skill round: a manifest can declare the packaged capabilities it uses, and the gate checks them

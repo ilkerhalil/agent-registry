@@ -59,12 +59,27 @@ def _from_api_keys(token: str, keys) -> Principal | None:
 
 
 @lru_cache
-def _jwks_client(url: str) -> jwt.PyJWKClient:
-    return jwt.PyJWKClient(url)
+def _jwks_client(url: str, ttl: float, timeout: float) -> jwt.PyJWKClient:
+    # Anahtar kümesi TTL kadar önbellekte: IdP her token için çağrılmaz, ama anahtar döndüğünde
+    # eski anahtarla doğrulama yapılmaz (kid bulunamayınca PyJWT kümeyi tazeler).
+    return jwt.PyJWKClient(url, cache_keys=True, lifespan=ttl, timeout=timeout)
 
 
-def _known_roles(claims: dict) -> frozenset[str]:
-    return frozenset(str(role) for role in (claims.get("roles") or [])) & ROLES
+def _claim(claims: dict, path: str):
+    """`realm_access.roles` gibi nokta yollu talepleri okur; yoksa None."""
+    value = claims
+    for part in path.split("."):
+        if not isinstance(value, dict) or part not in value:
+            return None
+        value = value[part]
+    return value
+
+
+def _known_roles(claims: dict, path: str = "roles") -> frozenset[str]:
+    raw = _claim(claims, path) or []
+    if isinstance(raw, str):
+        raw = [raw]
+    return frozenset(str(role) for role in raw) & ROLES
 
 
 def _from_oidc(token: str) -> Principal:
@@ -79,7 +94,11 @@ def _from_oidc(token: str) -> Principal:
         key = settings.oidc_hs256_secret
         algorithms = ["HS256"]
     else:
-        key = _jwks_client(settings.oidc_jwks_url).get_signing_key_from_jwt(token).key
+        key = (
+            _jwks_client(settings.oidc_jwks_url, settings.oidc_jwks_ttl, settings.oidc_jwks_timeout)
+            .get_signing_key_from_jwt(token)
+            .key
+        )
         algorithms = ["RS256", "ES256"]
 
     try:
@@ -94,10 +113,14 @@ def _from_oidc(token: str) -> Principal:
     except jwt.PyJWTError as exc:
         raise AuthError(f"invalid token: {exc}", status=401, code="invalid_token") from exc
 
-    roles = _known_roles(claims)
+    roles = _known_roles(claims, settings.oidc_roles_claim)
     if not roles:
-        raise AuthError("token carries no known role", status=403, code="forbidden")
-    tenants = claims.get("tenants") or []
+        raise AuthError(
+            f"token carries no known role in claim {settings.oidc_roles_claim!r}",
+            status=403,
+            code="forbidden",
+        )
+    tenants = _claim(claims, settings.oidc_tenants_claim) or []
     if isinstance(tenants, str):
         tenants = [tenants]
     tenants = {str(tenant) for tenant in tenants}
