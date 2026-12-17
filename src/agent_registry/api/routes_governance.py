@@ -1,9 +1,10 @@
 """Katalog, policy ve webhook uçları."""
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request, Response
 
 from .. import service, store
 from ..auth import require_role, require_tenant
+from ..config import get_settings
 from ..service import RegistryError
 from .deps import PrincipalDep, catalog_tenant
 from .schemas import (
@@ -360,6 +361,9 @@ def export_version_policy(
     format: str = Query(default="cedar"),
     env: str = Query(default="prod"),
     region: str | None = Query(default=None),
+    target: str = Query(default="docket"),
+    gateway_arn: str | None = Query(default=None),
+    target_name: str = Query(default="mcp"),
 ):
     """Manifestin verdiği yetkiyi Cedar/Rego olarak verir — gateway'lerde aynı karar uygulanabilsin.
 
@@ -369,12 +373,78 @@ def export_version_policy(
     """
     require_role(principal, "publisher", "security", "runtime")
     require_tenant(principal, tenant)
-    result = service.export_policy(tenant, name, semver, env=env, fmt=format, region=region)
+    result = service.export_policy(
+        tenant,
+        name,
+        semver,
+        env=env,
+        fmt=format,
+        region=region,
+        target=target,
+        gateway_arn=gateway_arn,
+        target_name=target_name,
+    )
     store.insert_audit(
         actor=principal.actor,
         action="policy.export",
         object_type="agent_version",
         object_id=f"{tenant}/{name}/{semver}",
-        detail={"format": format, "env": env, "policy_hash": result["policy_hash"]},
+        detail={
+            "format": format,
+            "target": target,
+            "env": env,
+            "policy_hash": result["policy_hash"],
+        },
     )
     return result
+
+
+@router.get("/v1/agents/{tenant}/{name}/versions/{semver}/agent-manifest")
+def export_version_agent_manifest(
+    tenant: str,
+    name: str,
+    semver: str,
+    principal: PrincipalDep,
+    request: Request,
+    env: str = Query(default="prod"),
+    region: str | None = Query(default=None),
+):
+    """Onaylanmış sürümü Agent Manifest v0.2 (COSE_Sign1) olarak imzalar.
+
+    `Accept: application/cose` ile imzalı zarf, aksi hâlde base64 + çözülmüş belge döner.
+    Sürüm yürürlükte değilse 409: imzalı bir belge, grant'ı öldükten sonra da "geçerli" diye okunur.
+    """
+    require_role(principal, "publisher", "security", "runtime")
+    require_tenant(principal, tenant)
+    settings = get_settings()
+    result = service.export_agent_manifest(
+        tenant,
+        name,
+        semver,
+        env=env,
+        region=region,
+        key_path=settings.agent_manifest_key_path,
+        trust_domain=settings.agent_manifest_trust_domain,
+        ttl_days=settings.agent_manifest_ttl_days,
+    )
+    service.record_agent_manifest(
+        tenant=tenant,
+        agent=name,
+        version=semver,
+        result=result,
+        actor=principal.actor,
+    )
+    store.insert_audit(
+        actor=principal.actor,
+        action="agent_manifest.export",
+        object_type="agent_version",
+        object_id=f"{tenant}/{name}/{semver}",
+        detail={
+            "manifest_id": result["manifest_id"],
+            "manifest_hash": result["manifest_hash"],
+            "unbound": result["unbound_artifacts"],
+        },
+    )
+    if "application/cose" in (request.headers.get("accept") or ""):
+        return Response(content=result["cose"], media_type=result["media_type"])
+    return service.as_agent_manifest_json(result)

@@ -19,6 +19,9 @@ from .. import store
 from .common import RegistryError
 
 FORMATS = ("cedar", "rego")
+# Hedef gateway. "docket": jenerik Cedar (ToolHive, AVP, Envoy ext_authz). "agentcore":
+# Amazon Bedrock AgentCore Policy'nin beklediği varlık/eylem adları.
+TARGETS = ("docket", "agentcore")
 
 # Rego paket adları harf/rakam/altçizgi ister; ajan adı tire içerebilir.
 _NON_IDENT = re.compile(r"[^a-zA-Z0-9_]")
@@ -75,6 +78,35 @@ def _cedar(
     )
 
 
+def _cedar_agentcore(
+    agent: str, version: str, tools: list[str], gateway_arn: str, target_name: str
+) -> str:
+    """AgentCore Policy biçimi: eylem `<Target>___<tool>`, kaynak gateway ARN'i.
+
+    Kimlik burada yazılmıyor: AgentCore gateway'i çağıranı JWT yetkilendiricisiyle doğrular,
+    politika da yalnızca "hangi araç" sorusunu cevaplar. Bu yüzden `principal` serbest bırakılıyor
+    ve kapsam koşulu konmuyor — kapsam terfi anında kapıda doğrulanmış bir olgudur, burada yeniden
+    uydurulmaz.
+    """
+    actions = (
+        ", ".join(
+            f'AgentCore::Action::"{_cedar_string(target_name)}___{_cedar_string(tool)}"'
+            for tool in sorted(tools)
+        )
+        or "[]"
+    )
+    return (
+        f"// docket: {agent}@{version} — AgentCore Policy export, do not edit by hand.\n"
+        "// Attach to a gateway policy engine with mode ENFORCE.\n"
+        f"// Tools: {', '.join(sorted(tools)) or '(none)'}\n"
+        "permit (\n"
+        "  principal,\n"
+        f"  action in [{actions}],\n"
+        f'  resource == AgentCore::Gateway::"{_cedar_string(gateway_arn)}"\n'
+        ");\n"
+    )
+
+
 def _rego(
     agent: str, version: str, tenant: str, tools: list[str], scopes: list[str], env: str
 ) -> str:
@@ -112,7 +144,28 @@ def policy_for(
     env: str,
     fmt: str = "cedar",
     region: str | None = None,
+    target: str = "docket",
+    gateway_arn: str | None = None,
+    target_name: str = "mcp",
 ) -> dict:
+    if target not in TARGETS:
+        raise RegistryError(
+            f"unknown policy target {target!r}; expected one of {', '.join(TARGETS)}",
+            status=422,
+            code="unknown_policy_target",
+        )
+    if target == "agentcore" and fmt != "cedar":
+        raise RegistryError(
+            "AgentCore Policy speaks Cedar; ask for format=cedar",
+            status=422,
+            code="unsupported_policy_target",
+        )
+    if target == "agentcore" and not gateway_arn:
+        raise RegistryError(
+            "target=agentcore needs gateway_arn: the policy is scoped to one gateway",
+            status=422,
+            code="gateway_arn_required",
+        )
     if fmt not in FORMATS:
         raise RegistryError(
             f"unknown policy format {fmt!r}; expected one of {', '.join(FORMATS)}",
@@ -145,11 +198,16 @@ def policy_for(
         tenant_scope = manifest.get("tenant") or tenant
         tools = sorted(manifest.get("tools") or [])
         scopes = sorted(manifest.get("data_scopes") or [])
-        builder = _cedar if fmt == "cedar" else _rego
-        text = builder(agent, version, tenant_scope, tools, scopes, env)
+        if target == "agentcore":
+            assert gateway_arn is not None  # yukarıda doğrulandı
+            text = _cedar_agentcore(agent, version, tools, gateway_arn, target_name)
+        else:
+            builder = _cedar if fmt == "cedar" else _rego
+            text = builder(agent, version, tenant_scope, tools, scopes, env)
 
     return {
         "format": fmt,
+        "target": target,
         "agent": agent,
         "version": version,
         "tenant": tenant,

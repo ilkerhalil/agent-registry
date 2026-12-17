@@ -4,6 +4,7 @@ Modüller: agents · versions · deployments · promotions · audit · catalogs 
 webhooks · metrics. İş kuralı burada YOK; yalnız veri.
 """
 
+from .agent_manifest import get_agent_manifest, insert_agent_manifest, list_agent_manifests
 from .agents import (
     active_scopes_by_team,
     count_agents,
@@ -130,6 +131,9 @@ __all__ = [
     "get_deployment",
     "get_active_version",
     "get_agent",
+    "get_agent_manifest",
+    "insert_agent_manifest",
+    "list_agent_manifests",
     "get_decision",
     "active_freezes",
     "get_canary_deployment",

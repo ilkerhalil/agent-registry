@@ -280,6 +280,72 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_keygen(args) -> int:
+    """Agent Manifest imzası için Ed25519 anahtarı üretir (dosya 0600)."""
+    from .service.agent_manifest import generate_key
+
+    try:
+        result = generate_key(Path(args.out))
+    except RegistryError as exc:
+        print(f"[FAIL] {exc.code}: {exc}", file=sys.stderr)
+        return 1
+    print(f"private key: {result['path']} (0600, keep it out of git)")
+    print(f"public key:  {result['public_key']}")
+    print(f"key id:      {result['key_id']}")
+    print("point AGENT_MANIFEST_KEY at the private file")
+    return 0
+
+
+def cmd_export_manifest(args) -> int:
+    """Onaylanmış sürümü Agent Manifest v0.2 (COSE_Sign1) olarak imzalar."""
+    settings = get_settings()
+    try:
+        result = service.export_agent_manifest(
+            args.tenant,
+            args.agent,
+            args.version,
+            env=args.env,
+            region=args.region,
+            key_path=args.key or settings.agent_manifest_key_path,
+            trust_domain=settings.agent_manifest_trust_domain,
+            ttl_days=settings.agent_manifest_ttl_days,
+        )
+    except RegistryError as exc:
+        print(f"[FAIL] {exc.code}: {exc}", file=sys.stderr)
+        return 1
+    service.record_agent_manifest(
+        tenant=args.tenant,
+        agent=args.agent,
+        version=args.version,
+        result=result,
+        actor=args.actor,
+    )
+    if args.out:
+        Path(args.out).write_bytes(result["cose"])
+        print(f"wrote {args.out} ({len(result['cose'])} bytes, {result['media_type']})")
+    if args.json:
+        print(json.dumps(service.as_agent_manifest_json(result), indent=2, default=str))
+    elif not args.out:
+        print(result["cose_b64"])
+    print(
+        f"manifest {result['manifest_id']} {result['manifest_hash']} "
+        f"profile={result['profile']} unbound={len(result['unbound_artifacts'])}",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def cmd_verify_manifest(args) -> int:
+    """İhraç edilen COSE dosyasını verilen açık anahtarla doğrular."""
+    try:
+        result = service.verify_agent_manifest(Path(args.file).read_bytes(), args.public_key)
+    except RegistryError as exc:
+        print(f"[FAIL] {exc.code}: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0 if result["verified"] else 1
+
+
 def cmd_import_mcp(args) -> int:
     """Dış katalogdan sunucu içe alır; hiçbir satırı onaylamaz."""
     from .service import import_mcp as importer
@@ -645,6 +711,27 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_import_mcp)
+
+    s = sub.add_parser("keygen", help="generate the Ed25519 key used to sign agent manifests")
+    s.add_argument("--out", default=str(Path.home() / ".docket" / "agent-manifest.key"))
+    s.set_defaults(func=cmd_keygen)
+
+    s = sub.add_parser("export-manifest", help="sign an in-force version as an Agent Manifest v0.2")
+    s.add_argument("--tenant", required=True)
+    s.add_argument("--agent", required=True)
+    s.add_argument("--version", required=True)
+    s.add_argument("--env", default="prod")
+    s.add_argument("--region")
+    s.add_argument("--key", help="Ed25519 seed file (defaults to AGENT_MANIFEST_KEY)")
+    s.add_argument("--out", "-o", help="write the COSE_Sign1 bytes here")
+    s.add_argument("--actor", default="cli")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_export_manifest)
+
+    s = sub.add_parser("verify-manifest", help="verify an exported COSE manifest")
+    s.add_argument("file")
+    s.add_argument("--public-key", required=True, help="base64url or hex Ed25519 public key")
+    s.set_defaults(func=cmd_verify_manifest)
 
     s = sub.add_parser("doctor", help="check config, schema and state before running")
     s.set_defaults(func=cmd_doctor)

@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     # İstek sertleştirme: gövde üst sınırı ve süreç içi hız sınırı (0 = kapalı).
     max_body_bytes: int = 1_048_576
     rate_limit_per_minute: int = 0
+    # Agent Manifest v0.2 ihracı: Ed25519 tohum dosyası ve SPIFFE güven alanı.
+    # Anahtar yoksa ihraç ucu 503 döner — kendi kendine anahtar üretmek, imzayı anlamsız kılar.
+    agent_manifest_key_path: str = ""
+    agent_manifest_trust_domain: str = "docket.local"
+    agent_manifest_ttl_days: int = 90
     # Bölge deployment'ı yoksa `default` bölgesine düş (varsayılan kapalı, fail-closed).
     region_fallback: bool = False
     # Açık bölge zinciri: {"eu": ["us", "default"]}. İstenen bölge boşsa sırayla denenir.

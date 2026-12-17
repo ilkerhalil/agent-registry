@@ -744,8 +744,17 @@ GET /v1/agents/denizbank/claim-triage/versions/2.3.1/policy?format=cedar&env=pro
 
 Cedar or Rego, deterministic, hash-pinnable in CI. If the version is not in force the export is
 `forbid (principal, action, resource);` — a stale pipeline cannot keep granting yesterday's access.
-Wire it into ToolHive, agentgateway's policy hook, or an Envoy `ext_authz` filter in front of OPA:
+`&target=agentcore&gateway_arn=arn:aws:bedrock-agentcore:…` emits the same decision in the shape
+Amazon Bedrock AgentCore Policy accepts (`AgentCore::Action::"<Target>___<tool>"`). Wire the plain
+Cedar into ToolHive, agentgateway's policy hook, or an Envoy `ext_authz` filter in front of OPA:
 [docs/policy-export.md](docs/policy-export.md).
+
+**A record that survives the deployment.** The grant proves what the agent may do *now*; it says
+nothing to a third party a year later. `GET …/agent-manifest` signs the approved version as an
+[Agent Manifest v0.2](docs/agent-manifest.md) (COSE_Sign1, Ed25519) with `profile:
+"composition-only"`: the policy bundle and — when the catalogue knows every tool schema — the tool
+manifest are bound; the surfaces a registry cannot see are declared unbound instead of invented.
+The file verifies with the standard's own `manifest verify`, and CI runs that check on every push.
 
 **Identity.** OIDC was already there; it now speaks the dialects IdPs actually use — `roles` or
 `realm_access.roles`, `tenants` or `org.tenants`, configurable through `OIDC_ROLES_CLAIM` /
@@ -766,6 +775,7 @@ This page is written to be checked, not believed:
 | The install is healthy before it is used | `uv run docket doctor` |
 | The grant can be enforced by a gateway, not just trusted | `GET /v1/agents/{tenant}/{name}/versions/{semver}/policy?format=cedar` |
 | A catalogue can be federated without being trusted | `uv run docket import-mcp --from-registry … --dry-run` |
+| The approval is verifiable outside the deployment | `uv run docket export-manifest … -o m.cose` then `manifest verify m.cose --public-key …` |
 | Audit events cannot be edited or deleted | `tests/test_audit.py` (trigger rejects `UPDATE`/`DELETE`) |
 | Two simultaneous promotions leave one active version | `tests/test_concurrency.py` |
 
@@ -886,8 +896,11 @@ welcome — especially about where a registry should *refuse* to be helpful.
 - [Operations](docs/operations.md) — backups, upgrades, migration discipline
 - [Federation](docs/federation.md) — importing MCP servers from an upstream registry without letting
   it approve anything, and what a fingerprint does and does not prove
-- [Policy export](docs/policy-export.md) — the grant as Cedar or Rego, the `context`/`input` contract a
-  gateway must fill, and why a version that is not in force exports a deny-everything policy
+- [Policy export](docs/policy-export.md) — the grant as Cedar or Rego (and as an AgentCore policy),
+  the `context`/`input` contract a gateway must fill, and why a version that is not in force exports a
+  deny-everything policy
+- [Agent Manifest](docs/agent-manifest.md) — the approved version as a signed v0.2 record, which
+  artifacts are bound and which are declared unbound, and why the key is never generated on demand
 - [Performance](docs/performance.md) — the numbers, the machine, and the command that produced them
 - [agent-runner](https://github.com/ilkerhalil/agent-runner) — the runtime side: resolves this
   registry's signed manifest, dispatches only approved tools (MCP schema hashes included), meters the

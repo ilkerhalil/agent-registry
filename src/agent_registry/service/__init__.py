@@ -2,6 +2,10 @@
 
 from docket.payload import build_signed_payload
 
+from .agent_manifest import as_json as as_agent_manifest_json
+from .agent_manifest import build as export_agent_manifest
+from .agent_manifest import record_export as record_agent_manifest
+from .agent_manifest import verify as verify_agent_manifest
 from .catalogs import load_catalog_data, server_impact
 from .common import RegistryError
 from .freeze import (
@@ -53,7 +57,11 @@ from .webhooks import list_webhooks, upsert_webhook
 __all__ = [
     "RegistryError",
     "delete_skill_catalog",
+    "as_agent_manifest_json",
+    "export_agent_manifest",
+    "record_agent_manifest",
     "export_policy",
+    "verify_agent_manifest",
     "skill_detail",
     "skills",
     "upsert_skill_catalog",

@@ -4883,6 +4883,188 @@
             }
           },
           {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "docket",
+              "title": "Target"
+            }
+          },
+          {
+            "name": "gateway_arn",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gateway Arn"
+            }
+          },
+          {
+            "name": "target_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "mcp",
+              "title": "Target Name"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-client-cert-subject",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "name": "x-client-cert-roles",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "name": "x-client-cert-tenants",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/{tenant}/{name}/versions/{semver}/agent-manifest": {
+      "get": {
+        "summary": "Export Version Agent Manifest",
+        "description": "Onaylanm\u0131\u015f s\u00fcr\u00fcm\u00fc Agent Manifest v0.2 (COSE_Sign1) olarak imzalar.\n\n`Accept: application/cose` ile imzal\u0131 zarf, aksi h\u00e2lde base64 + \u00e7\u00f6z\u00fclm\u00fc\u015f belge d\u00f6ner.\nS\u00fcr\u00fcm y\u00fcr\u00fcrl\u00fckte de\u011filse 409: imzal\u0131 bir belge, grant'\u0131 \u00f6ld\u00fckten sonra da \"ge\u00e7erli\" diye okunur.",
+        "operationId": "export_version_agent_manifest_v1_agents__tenant___name__versions__semver__agent_manifest_get",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "semver",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Semver"
+            }
+          },
+          {
+            "name": "env",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "prod",
+              "title": "Env"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,

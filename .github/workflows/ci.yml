@@ -244,6 +244,14 @@ jobs:
             -d '{"schema_hash":"sha256:'"$(printf 'a%.0s' $(seq 64))"'","server":"ci-mcp"}' > /tmp/obs
           grep -q '"drifted": *false' /tmp/obs || cat /tmp/obs
 
+      - name: The exported Agent Manifest verifies with the official CLI
+        run: |
+          set -eu
+          # Kendi doğrulayıcımız kendi imzamızı beğenmek zorunda değil: standart sahibinin aracı baksın.
+          uv pip install "agent-manifest[cli]>=0.2"
+          manifest --version
+          uv run pytest tests/test_agent_manifest.py -p no:warnings -q -rs
+
       - name: The exported policy is evaluated, not just shaped
         run: |
           set -eu

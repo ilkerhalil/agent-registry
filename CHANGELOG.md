@@ -4,6 +4,23 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.7.0
+
+Two ways to hand the decision to someone who is not docket.
+
+- **Agent Manifest v0.2 export.** `GET …/versions/{semver}/agent-manifest` (and `docket
+  export-manifest`) signs the in-force version as a COSE_Sign1 document with `profile:
+  "composition-only"`. `policy_bundle` is bound to the exported Cedar hash; `tool_manifest` is bound
+  only when every tool has a schema in the catalogue, and everything a registry cannot see is named
+  in `unbound_artifacts` rather than invented. A version that is not in force is refused with 409 —
+  a signed record outlives the grant. Keys come from `docket keygen`; without one the endpoint says
+  so (503) instead of generating a key per request. Signing and verification use the reference
+  implementation (`agent-manifest`), and CI verifies our output with its `manifest verify`.
+- **`target=agentcore` policy export.** The same grant as an Amazon Bedrock AgentCore Policy:
+  `AgentCore::Action::"<Target>___<tool>"`, resource pinned to one gateway ARN, `principal`
+  unconstrained because the gateway's authorizer owns caller identity. Tested by running
+  `cedar authorize` on both targets — the decision, not the shape.
+
 ## 0.6.1
 
 Two things the export and the console were wrong about.

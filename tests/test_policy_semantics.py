@@ -274,3 +274,92 @@ def test_the_exported_cedar_refuses_everything_else(client, tmp_path, case):
         _cedar_context(scopes, version=version or "2.3.1", env=env),
     )
     assert decision is False, label
+
+
+# --- AgentCore hedefi --------------------------------------------------------------------
+
+GATEWAY_ARN = "arn:aws:bedrock-agentcore:eu-central-1:123456789012:gateway/claims"
+GATEWAY = f'AgentCore::Gateway::"{GATEWAY_ARN}"'
+
+
+def _agentcore_decision(tmp_path, policy: str, action: str, resource: str = GATEWAY) -> bool:
+    assert CEDAR is not None
+    policy_path = tmp_path / "agentcore.cedar"
+    policy_path.write_text(policy, encoding="utf-8")
+    entities = tmp_path / "entities.json"
+    entities.write_text("[]", encoding="utf-8")
+    context_path = tmp_path / "context.json"
+    context_path.write_text("{}", encoding="utf-8")
+    # AgentCore `principal`u serbest bırakır: çağıranı gateway'in JWT yetkilendiricisi doğrular.
+    result = subprocess.run(
+        [
+            CEDAR,
+            "authorize",
+            "--policies",
+            str(policy_path),
+            "--entities",
+            str(entities),
+            "--principal",
+            'Docket::Agent::"claim-triage"',
+            "--action",
+            action,
+            "--resource",
+            resource,
+            "--context",
+            str(context_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode in (0, 2), result.stdout + result.stderr
+    return "ALLOW" in result.stdout.upper()
+
+
+@requires_cedar
+def test_the_agentcore_export_permits_the_declared_tools_only(client, tmp_path):
+    _in_force(client)
+    policy = client.get(
+        f"{BASE}/versions/2.3.1/policy?format=cedar&target=agentcore&gateway_arn={GATEWAY_ARN}"
+    ).json()["policy"]
+
+    tool = MANIFEST["tools"][0]
+    allowed = _agentcore_decision(tmp_path, policy, f'AgentCore::Action::"mcp___{tool}"')
+    refused = _agentcore_decision(tmp_path, policy, 'AgentCore::Action::"mcp___delete_everything"')
+
+    assert "AgentCore::Gateway" in policy
+    assert allowed is True
+    assert refused is False
+
+
+@requires_cedar
+def test_the_agentcore_export_is_scoped_to_one_gateway(client, tmp_path):
+    _in_force(client)
+    policy = client.get(
+        f"{BASE}/versions/2.3.1/policy?format=cedar&target=agentcore&gateway_arn={GATEWAY_ARN}"
+    ).json()["policy"]
+
+    other = _agentcore_decision(
+        tmp_path,
+        policy,
+        f'AgentCore::Action::"mcp___{MANIFEST["tools"][0]}"',
+        resource=f'AgentCore::Gateway::"{GATEWAY_ARN.replace("/claims", "/other")}"',
+    )
+
+    assert other is False
+
+
+def test_agentcore_without_a_gateway_arn_is_a_422(client):
+    response = client.get(f"{BASE}/versions/2.3.1/policy?format=cedar&target=agentcore")
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "gateway_arn_required"
+
+
+def test_rego_has_no_agentcore_form(client):
+    response = client.get(
+        f"{BASE}/versions/2.3.1/policy?format=rego&target=agentcore&gateway_arn=x"
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "unsupported_policy_target"
