@@ -303,3 +303,24 @@ def test_without_is_latest_the_highest_semver_wins():
     ]
 
     assert importer.pick_latest(servers)[0]["version"] == "1.10.0"
+
+
+def test_a_registry_name_with_a_slash_can_be_approved_over_http(client):
+    """MCP adları `io.github.user/name`: slash yol parametresinde kaybolmamalı.
+
+    0.5.0'da `%2F` yönlendirmeden önce çözülüyordu, PUT 404 dönüyordu ve içe alınan bir sunucu
+    API'den onaylanamıyordu — federasyonun yarısı çalışmıyordu.
+    """
+    put = client.put(
+        "/v1/catalogs/servers/io.github.example%2Fclaims-kb",
+        json={"transport": "stdio", "endpoint": "npm:@example/claims-kb-mcp"},
+    )
+    assert put.status_code == 200, put.text
+
+    got = client.get("/v1/catalogs/servers/io.github.example%2Fclaims-kb")
+    assert got.status_code == 200
+    assert got.json()["name"] == "io.github.example/claims-kb"
+    assert got.json()["status"] == "approved"
+
+    impact = client.get("/v1/catalogs/servers/io.github.example%2Fclaims-kb/impact")
+    assert impact.status_code == 200

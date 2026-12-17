@@ -2,7 +2,7 @@
 
 from docket.payload import build_signed_payload
 
-from .catalogs import load_catalog_data
+from .catalogs import load_catalog_data, server_impact
 from .common import RegistryError
 from .freeze import (
     freeze,
@@ -78,6 +78,7 @@ __all__ = [
     "revoke_mcp_server",
     "server_detail",
     "servers",
+    "server_impact",
     "record_observation",
     "upsert_mcp_server",
     "load_catalog_data",

@@ -91,3 +91,23 @@ def _gate_payload(checks: list) -> dict:
         "passed": gate_passed(checks),
         "checks": [{"name": c.name, "passed": c.passed, "detail": c.detail} for c in checks],
     }
+
+
+def server_impact(tenant: str, name: str) -> dict:
+    """Bu sunucuyu kullanan araçlar ve o araçları ilan eden aktif sürümler.
+
+    Federasyondan gelen bir sunucuyu iptal etmeden önce sorulacak soru: "kim ona bağlı?".
+    Ad `io.github.user/name` biçiminde slash taşıdığı için yol değil, kayıt üzerinden yürünür.
+    """
+    tools = [row["name"] for row in store.tools_of_server(tenant, name)]
+    agents: list[dict] = []
+    for tool in tools:
+        agents.extend(store.agent_versions_using("tools", tool, tenant))
+    unique = {(a["tenant"], a["agent"], a["version"]): a for a in agents}
+    return {
+        "kind": "servers",
+        "name": name,
+        "tenant": tenant,
+        "tools": tools,
+        "agents": list(unique.values()),
+    }

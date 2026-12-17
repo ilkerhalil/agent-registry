@@ -243,7 +243,7 @@ def list_webhooks(principal: PrincipalDep, tenant: str | None = Query(default=No
     return {"webhooks": service.list_webhooks(catalog_tenant(principal, tenant))}
 
 
-@router.get("/v1/catalogs/{kind}/{name}/impact")
+@router.get("/v1/catalogs/{kind}/{name:path}/impact")
 def catalog_impact(
     kind: str,
     name: str,
@@ -252,9 +252,11 @@ def catalog_impact(
 ):
     """Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?"""
     require_role(principal, "publisher", "security")
-    if kind not in ("tools", "models", "skills"):
+    if kind not in ("tools", "models", "skills", "servers"):
         raise RegistryError("unknown catalogue kind", status=404, code="unknown_catalog")
     target = catalog_tenant(principal, tenant)
+    if kind == "servers":
+        return service.server_impact(target, name)
     return {
         "kind": kind,
         "name": name,
@@ -263,7 +265,7 @@ def catalog_impact(
     }
 
 
-@router.put("/v1/catalogs/servers/{name}")
+@router.put("/v1/catalogs/servers/{name:path}")
 def upsert_mcp_server(
     name: str,
     body: McpServerIn,
@@ -289,7 +291,7 @@ def list_mcp_servers(principal: PrincipalDep, tenant: str | None = Query(default
     return service.servers(catalog_tenant(principal, tenant))
 
 
-@router.get("/v1/catalogs/servers/{name}")
+@router.get("/v1/catalogs/servers/{name:path}")
 def get_mcp_server(
     name: str,
     principal: PrincipalDep,
@@ -299,7 +301,7 @@ def get_mcp_server(
     return service.server_detail(catalog_tenant(principal, tenant), name)
 
 
-@router.delete("/v1/catalogs/servers/{name}")
+@router.delete("/v1/catalogs/servers/{name:path}")
 def revoke_mcp_server(
     name: str,
     principal: PrincipalDep,

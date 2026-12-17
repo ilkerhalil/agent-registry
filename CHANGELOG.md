@@ -4,6 +4,19 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.5.1
+
+A federated server could not be approved, because its name contains a slash.
+
+- **`{name:path}` on the server routes.** MCP registry names are namespaced (`io.github.user/name`).
+  `%2F` is decoded before routing, so `PUT /v1/catalogs/servers/io.github.example%2Fclaims-kb`
+  matched nothing and returned 404 — `import-mcp` wrote rows the API could not approve. PUT, GET and
+  DELETE now accept a slash in the name.
+- **`GET /v1/catalogs/servers/{name}/impact`** — which tools name this server, and which active
+  versions declare those tools. The question to ask before revoking an imported server.
+- `read_file` returns dicts only; a `server.json` array with a non-object entry no longer reaches the
+  mapper.
+
 ## 0.5.0
 
 The interop round: a catalogue that can be fed from outside, a grant that can be enforced outside,
