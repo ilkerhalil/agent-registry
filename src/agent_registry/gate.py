@@ -47,6 +47,7 @@ def load_catalogs(directory: str | Path) -> dict[str, Any]:
         ("models", "models.yaml"),
         ("teams", "teams.yaml"),
         ("servers", "servers.yaml"),
+        ("skills", "skills.yaml"),
     ):
         path = directory / filename
         if path.exists():
@@ -58,6 +59,10 @@ def load_catalogs(directory: str | Path) -> dict[str, Any]:
 
 def _tool_names(catalogs: dict) -> set[str]:
     return {t["name"] for t in (catalogs.get("tools") or {}).get("tools", [])}
+
+
+def _skill_names(catalogs: dict) -> set[str]:
+    return {k["name"] for k in (catalogs.get("skills") or {}).get("skills", [])}
 
 
 def _model_names(catalogs: dict) -> set[str]:
@@ -259,6 +264,62 @@ def run_gate(
                 f"{len(linked)} of {len(m.tools)} tools on an approved server"
                 if linked
                 else "no tool names a server",
+            )
+        )
+
+    # 4d — beceriler katalogda
+    #    Beceri bir araç değil: istem + araç zinciri + kapsam kümesi. Adı katalogda yoksa
+    #    sahipsizdir; kapı sahipsiz bir yeteneği terfi ettirmez.
+    declared_skills = list(m.skills or [])
+    known_skills = _skill_names(catalogs)
+    missing_skills = sorted(set(declared_skills) - known_skills)
+    checks.append(
+        Check(
+            "skills",
+            not missing_skills,
+            f"missing: {missing_skills}" if missing_skills else "all skills registered",
+        )
+    )
+
+    # 4e — becerinin istediği kapsamlar ilan edilmiş mi
+    #    `branch-router` iki araç kullanıp `branches:write` istiyorsa, manifestin bunu
+    #    ilan etmesi gerekir; araçların kapsamı bunu kapsamaz — beceri kendi kapsamını söyler.
+    skill_entries = {
+        k["name"]: k for k in (catalogs.get("skills") or {}).get("skills", []) if "name" in k
+    }
+    undeclared_skills: list[str] = []
+    uncovered_skills: list[str] = []
+    for name in declared_skills:
+        entry = skill_entries.get(name)
+        if entry is None:
+            continue  # katalogda olmayan beceri `skills` kontrolünde düştü
+        required = entry.get("required_scopes")
+        if required is None:
+            undeclared_skills.append(name)
+            continue
+        lacked = [scope for scope in required if scope not in declared_scopes]
+        if lacked:
+            uncovered_skills.append(f"{name} needs {', '.join(sorted(lacked))}")
+    if undeclared_skills:
+        checks.append(
+            Check(
+                "skill_scopes",
+                False,
+                f"catalog declares no required_scopes for: {sorted(undeclared_skills)}",
+            )
+        )
+    elif uncovered_skills:
+        checks.append(
+            Check(
+                "skill_scopes", False, f"not in data_scopes: {'; '.join(sorted(uncovered_skills))}"
+            )
+        )
+    else:
+        checks.append(
+            Check(
+                "skill_scopes",
+                True,
+                f"{len(declared_skills)} skills within {len(declared_scopes)} declared scopes",
             )
         )
 

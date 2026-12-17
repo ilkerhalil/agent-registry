@@ -84,6 +84,13 @@ from .promotions import (
     list_promotions,
     set_promotion_decision,
 )
+from .skills import (
+    agents_using_skill,
+    delete_skill,
+    get_skill,
+    list_skills,
+    upsert_skill,
+)
 from .spend import spend_rows, spend_total
 from .versions import (
     get_active_version,
@@ -152,6 +159,11 @@ __all__ = [
     "list_models",
     "list_policies",
     "list_servers",
+    "agents_using_skill",
+    "delete_skill",
+    "get_skill",
+    "list_skills",
+    "upsert_skill",
     "revoke_server",
     "tool_observations",
     "tools_of_server",

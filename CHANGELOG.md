@@ -4,6 +4,22 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.4.0
+
+The skill round: a manifest can declare the packaged capabilities it uses, and the gate checks them
+the way it checks tools.
+
+- **`skills:` in the manifest** (`docket-sdk` 0.1.2). Empty `skills` stays out of `canonical_json`,
+  so every manifest written before this release keeps its hash and its signature.
+- **Two new gate checks — `skills` and `skill_scopes`** (ten → twelve). A skill the catalogue does not
+  have fails by name; a skill whose `required_scopes` the manifest did not declare fails with
+  `branch-router needs branches:write`. A catalogue entry with no `required_scopes` is not free.
+- **`/v1/catalogs/skills`** (PUT/GET/DELETE, publisher or security; delete needs security) and
+  `GET /v1/catalogs/{skills}/{name}/impact` — "who declares this skill" before you delete it.
+- `catalogs/skills.yaml` ships in the wheel, `load_catalog_data` carries the registry's rows, and the
+  UI's Catalogs tab grew a Skills table.
+- `sql/021_skill_catalog.sql`: `docket init-db` creates `skill_catalog`; nothing is created by hand.
+
 ## 0.3.0
 
 The MCP round: approval now covers a tool's schema, its server and its scopes, and the gate enforces

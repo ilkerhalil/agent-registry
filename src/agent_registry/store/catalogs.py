@@ -161,6 +161,8 @@ def agent_versions_using(kind: str, value: str, tenant: str | None = None) -> li
     """Etki analizi: verilen aracı/modeli aktif sürümünde kullanan ajanlar."""
     if kind == "tools":
         condition = "jsonb_exists(v.manifest_json->'tools', %s)"
+    elif kind == "skills":
+        condition = "jsonb_exists(v.manifest_json->'skills', %s)"
     elif kind == "models":
         condition = (
             "(v.manifest_json->'model_policy'->>'primary' = %s "

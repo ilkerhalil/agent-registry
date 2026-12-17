@@ -9,7 +9,7 @@ Reproduce all three:
 
 ```bash
 bash ops/bench/resolve.sh                      # resolve under load, one fresh database per level
-uv run python ops/bench/inproc.py gate         # the ten checks, 200 iterations each
+uv run python ops/bench/inproc.py gate         # the twelve checks, 200 iterations each
 DATABASE_URL=… uv run python ops/bench/inproc.py merkle --runs 5
 ```
 
@@ -71,13 +71,13 @@ invisible difference here.
 
 ## The promotion gate
 
-Ten checks over a manifest and its eval evidence, in-process, 200 iterations per example manifest:
+Twelve checks over a manifest and its eval evidence, in-process, 200 iterations per example manifest:
 
 | manifest | result | checks | median | p95 |
 |---|---|---|---|---|
-| `claim-triage.manifest.yaml` | PASS | 10 | 0.065 ms | 0.080 ms |
-| `kb-rag.manifest.yaml` | PASS | 10 | 0.065 ms | 0.076 ms |
-| `support-triage.manifest.yaml` | PASS | 10 | 0.065 ms | 0.077 ms |
+| `claim-triage.manifest.yaml` | PASS | 12 | 0.071 ms | 0.084 ms |
+| `kb-rag.manifest.yaml` | PASS | 12 | 0.071 ms | 0.082 ms |
+| `support-triage.manifest.yaml` | PASS | 12 | 0.071 ms | 0.083 ms |
 
 The gate is free. What costs half a second is the CLI process:
 
@@ -139,7 +139,7 @@ RAM     125 GB
 Kernel  Linux 7.0.0-42-generic
 Python  3.14.2 (uv)
 DB      postgres:16-alpine in Docker, 127.0.0.1:5433
-Server  docket 0.3.0, uvicorn single worker, 127.0.0.1
+Server  docket 0.4.0, uvicorn single worker, 127.0.0.1
 Load    grafana/k6:0.54.0 in Docker with --network host
 ```
 

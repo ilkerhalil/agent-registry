@@ -62,6 +62,18 @@ class ToolIn(BaseModel):
     server: str | None = None
 
 
+class SkillIn(BaseModel):
+    """Beceri onayı: sahip, açıklama ve istediği kapsamlar.
+
+    `required_scopes` boş olabilir (salt-okuma bir istem); ama sahip zorunlu — sahipsiz bir
+    yetenek, kimsenin güncellemediği bir istem demektir.
+    """
+
+    owner: str = Field(min_length=1)
+    description: str = ""
+    required_scopes: list[str] = Field(default_factory=list)
+
+
 class McpServerIn(BaseModel):
     transport: str = "http"
     endpoint: str = Field(min_length=1)

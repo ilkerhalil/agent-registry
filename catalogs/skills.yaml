@@ -1,0 +1,25 @@
+# Beceri kataloğu — CI kapısı bir manifestin ilan ettiği her beceriyi burada arar.
+#
+# Bir beceri bir araç değildir: bir istem, bir araç zinciri ve bir kapsam kümesi. Bu yüzden
+# `required_scopes` aracınkinden bağımsız yazılır — `branch-router` iki araç kullanıp
+# `branches:write` istiyorsa, manifest bunu ilan etmek zorundadır.
+#
+# Katalogda olmayan beceriyi ilan eden manifest kapıda düşer: sahipsiz bir istem, adı
+# bilinmeyen bir yetenektir.
+skills:
+  - name: claim-brief
+    owner: hasar-operasyon
+    description: Draft an adjuster brief from a claim file
+    required_scopes:
+      - claims:read
+  - name: policy-answer
+    owner: platform
+    description: Answer a policy question with citations from the knowledge base
+    required_scopes:
+      - kb:read
+  - name: branch-router
+    owner: hasar-operasyon
+    description: Route a claim to the right branch queue
+    required_scopes:
+      - claims:read
+      - branches:write

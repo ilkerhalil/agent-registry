@@ -11,6 +11,8 @@ model_policy:
 tools:
   - kb_search
   - doc_fetch
+skills:
+  - policy-answer
 data_scopes:
   - kb:read
 evals:

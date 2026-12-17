@@ -761,7 +761,7 @@ async function viewTransparency(main) {
 async function viewCatalogs(main) {
   main.append(el("h1", { text: "Catalogs" }));
   main.append(el("p", { class: "sub", text:
-    "Approved tools and priced models. Ask what depends on an entry before you change or revoke it." }));
+    "Approved tools, skills and priced models. Ask what depends on an entry before you change it." }));
 
   const out = el("div");
   const impactOut = el("div", { style: "margin-top:18px" });
@@ -856,6 +856,23 @@ async function viewCatalogs(main) {
           "Catalogues are per tenant. Pick one in the header — with “All tenants” only global " +
           "entries are listed, and there are none." }));
       }
+      if (kind === "skills") {
+        out.append(el("div", { class: "table-wrap" }, buildTable(
+          ["Skill", "Owner", "Required scopes", "Agents", "Impact"],
+          rows.map((row) => [
+            el("code", { text: row.name }),
+            row.owner || "—",
+            (row.required_scopes || []).length
+              ? el("code", { text: (row.required_scopes || []).join(", ") })
+              : "—",
+            String(row.agents ?? 0),
+            el("button", { class: "btn", text: "Who uses it", onclick: () => showImpact(row.name) }),
+          ]),
+          "No skills in the catalogue. A manifest that declares a skill the catalogue does not "
+            + "have fails the gate.",
+        )));
+        return;
+      }
       const table = kind === "tools"
         ? buildTable(
             ["Tool", "Owner", "Required scopes", "Approved", "Observed", "Impact"],
@@ -895,7 +912,7 @@ async function viewCatalogs(main) {
     }
   };
 
-  const segments = { tools: null, models: null, servers: null };
+  const segments = { tools: null, skills: null, models: null, servers: null };
   const paintSegments = () => {
     for (const [key, button] of Object.entries(segments)) {
       button.className = key === kind ? "btn primary" : "btn";
@@ -903,9 +920,11 @@ async function viewCatalogs(main) {
   };
   const pick = (next) => { if (kind !== next) { kind = next; paintSegments(); load(); } };
   segments.tools = el("button", { class: "btn primary", text: "Tools", onclick: () => pick("tools") });
+  segments.skills = el("button", { class: "btn", text: "Skills", onclick: () => pick("skills") });
   segments.models = el("button", { class: "btn", text: "Models", onclick: () => pick("models") });
   segments.servers = el("button", { class: "btn", text: "MCP servers", onclick: () => pick("servers") });
-  const segment = el("div", { class: "toolbar" }, segments.tools, segments.models, segments.servers);
+  const segment = el("div", { class: "toolbar" }, segments.tools, segments.skills, segments.models,
+    segments.servers);
 
   main.append(segment, out, impactOut);
   await load();

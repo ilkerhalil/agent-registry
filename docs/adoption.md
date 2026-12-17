@@ -166,6 +166,8 @@ command that answers it in this repo:
 | Can this tool be removed yet? | `GET /v1/catalogs/tools/{name}/impact` |
 | Which MCP server serves this tool, and is it still approved? | `GET /v1/catalogs/servers/{name}` |
 | Did a tool change since we approved it? | `GET /v1/catalogs/tools/{name}/observations` |
+| Which agents declare this skill, before I delete it? | `GET /v1/catalogs/skills/{name}/impact` |
+| What does this skill require, and who owns it? | `GET /v1/catalogs/skills/{name}` |
 | What changed on the day of the incident? | `GET /v1/export/audit?tenant=&since=&until=` |
 | Is the install healthy? | `docket doctor` |
 | Which rules allowed this promotion? | the promotion row's `policy_hash`, plus `docket policy export` |

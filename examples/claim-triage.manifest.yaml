@@ -12,6 +12,9 @@ tools:
   - policy_lookup
   - claim_read
   - branch_assign
+skills:
+  - claim-brief
+  - branch-router
 data_scopes:
   - claims:read
   - branches:read

@@ -125,7 +125,8 @@ def _clean():
             "TRUNCATE revocation_event, decision, webhook_delivery, webhook, "
             "runtime_attestation, audit_event, promotion_approval, dependency, promotion, "
             "deployment, agent_version, agent, tool_observation, mcp_server, "
-            "tool_catalog, model_catalog, team_catalog, policy RESTART IDENTITY CASCADE"
+            "skill_catalog, tool_catalog, model_catalog, team_catalog, policy "
+            "RESTART IDENTITY CASCADE"
         )
         conn.commit()
     yield

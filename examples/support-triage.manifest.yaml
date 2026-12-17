@@ -11,6 +11,8 @@ model_policy:
 tools:
   - kb_search
   - ticket_create
+skills:
+  - policy-answer
 data_scopes:
   - kb:read
   - tickets:read

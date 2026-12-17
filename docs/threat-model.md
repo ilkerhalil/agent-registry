@@ -122,6 +122,10 @@ be discovered.
    present a new fingerprint without anything comparing it to the old one.
 3. *First approval.* Nothing compares the schema you approve to the one described in the PR. A reviewer
    who approves `sha256:…` without reading the tool's parameters has approved a name.
+4. *A skill whose prompt nobody reads.* Checks 9 and 10 prove the skill exists and that its scopes are
+   declared; they say nothing about its text. A skill whose instructions contradict the human gate can be
+   owned, approved and scope-correct. Treat `PUT /v1/catalogs/skills/{name}` as a code review: the
+   catalogue records accountability, not safety.
 
 ## Choosing a signing backend
 

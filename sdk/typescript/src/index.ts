@@ -437,6 +437,9 @@ function verifyCore(
     tenant?: string;
     version?: string;
     tools?: string[];
+    // Beceriler manifestin parçası ama grant audience'ı değil: audience araç kümesidir,
+    // beceri o araçları ve kendi kapsamlarını bir araya getirir.
+    skills?: string[];
     data_scopes?: string[];
   };
   if (

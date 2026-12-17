@@ -30,8 +30,9 @@ run examples/broken/unregistered-model.manifest.yaml examples/broken/unregistere
 run examples/broken/scope-escape.manifest.yaml       examples/broken/scope-escape.eval.json
 run examples/broken/tool-scope-gap.manifest.yaml     examples/broken/tool-scope-gap.eval.json
 run examples/broken/revoked-server.manifest.yaml     examples/broken/revoked-server.eval.json
+run examples/broken/skill-scope-gap.manifest.yaml    examples/broken/skill-scope-gap.eval.json
 run examples/support-triage.manifest.yaml            examples/broken/low-eval.json
 
 echo
 echo "pass=$pass fail=$fail"
-[ $pass -eq 3 ] && [ $fail -eq 6 ]
+[ $pass -eq 3 ] && [ $fail -eq 7 ]

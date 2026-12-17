@@ -40,6 +40,9 @@ from .registry import (
     validate_version,
 )
 from .resolve import attest, drain, region_chain, resolve
+from .skills import delete_skill as delete_skill_catalog
+from .skills import skill_detail, skills
+from .skills import upsert_skill as upsert_skill_catalog
 from .spend import spend
 from .transparency import consistency as transparency_consistency
 from .transparency import proof as transparency_proof
@@ -48,6 +51,10 @@ from .webhooks import list_webhooks, upsert_webhook
 
 __all__ = [
     "RegistryError",
+    "delete_skill_catalog",
+    "skill_detail",
+    "skills",
+    "upsert_skill_catalog",
     "approve_promotion",
     "attest",
     "drain",

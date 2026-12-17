@@ -14,7 +14,7 @@ So I built a registry the runtime is forced to obey:
 - **Signed resolution.** The agent verifies the signature *and* rehashes the manifest locally. Change
   `data_scopes` after signing and the agent refuses to start.
 - **Append-only audit.** Triggers reject UPDATE and DELETE on the audit table.
-- **A gate of ten checks** that runs in CI and again server-side at promotion, because the CI
+- **A gate of twelve checks** that runs in CI and again server-side at promotion, because the CI
   machine is not one you control.
 
 Repo: https://github.com/ilkerhalil/agent-registry

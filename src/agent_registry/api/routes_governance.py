@@ -10,6 +10,7 @@ from .schemas import (
     McpServerIn,
     ModelIn,
     PolicyIn,
+    SkillIn,
     TeamIn,
     ToolIn,
     ToolObservationIn,
@@ -251,7 +252,7 @@ def catalog_impact(
 ):
     """Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?"""
     require_role(principal, "publisher", "security")
-    if kind not in ("tools", "models"):
+    if kind not in ("tools", "models", "skills"):
         raise RegistryError("unknown catalogue kind", status=404, code="unknown_catalog")
     target = catalog_tenant(principal, tenant)
     return {
@@ -307,3 +308,42 @@ def revoke_mcp_server(
     require_role(principal, "security")
     target = catalog_tenant(principal, tenant)
     return service.revoke_mcp_server(target, name, actor=principal.actor)
+
+
+@router.put("/v1/catalogs/skills/{name}")
+def upsert_skill(
+    name: str,
+    body: SkillIn,
+    principal: PrincipalDep,
+    tenant: str | None = Query(default=None),
+):
+    """Beceriyi kaydeder: sahip, açıklama ve istediği kapsamlar denetim iziyle birlikte."""
+    require_role(principal, "publisher", "security")
+    return service.upsert_skill_catalog(
+        catalog_tenant(principal, tenant),
+        name,
+        owner=body.owner,
+        description=body.description,
+        required_scopes=body.required_scopes,
+        actor=principal.actor,
+    )
+
+
+@router.get("/v1/catalogs/skills")
+def list_skills(principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
+    return service.skills(catalog_tenant(principal, tenant))
+
+
+@router.get("/v1/catalogs/skills/{name}")
+def get_skill(name: str, principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "publisher", "security")
+    return service.skill_detail(catalog_tenant(principal, tenant), name)
+
+
+@router.delete("/v1/catalogs/skills/{name}")
+def delete_skill(name: str, principal: PrincipalDep, tenant: str | None = Query(default=None)):
+    require_role(principal, "security")
+    return service.delete_skill_catalog(
+        catalog_tenant(principal, tenant), name, actor=principal.actor
+    )
