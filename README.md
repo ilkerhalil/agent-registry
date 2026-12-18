@@ -196,7 +196,7 @@ pip install docket-server     # the control plane (docket init-db && docket serv
 ```
 
 Verified from a clean virtualenv: `0.2.0` for the sdk, `0.1.3` for the runner, `0.1.1` for the evalkit,
-`0.9.0` for the server; the server install runs `init-db` (27 migrations), `doctor`, `import-mcp` and
+`0.10.0` for the server; the server install runs `init-db` (27 migrations), `doctor`, `import-mcp` and
 `serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
@@ -819,6 +819,7 @@ This page is written to be checked, not believed:
 | A catalogue can be federated without being trusted | `uv run docket import-mcp --from-registry … --dry-run` |
 | The approval is verifiable outside the deployment | `uv run docket export-manifest … -o m.cose` then `manifest verify m.cose --public-key …` |
 | Audit events cannot be edited or deleted | `tests/test_audit.py` (trigger rejects `UPDATE`/`DELETE`) |
+| An audit archive proves it was not edited | `uv run docket archive-audit --before … --out audit.jsonl` then `uv run docket verify-archive audit.jsonl` |
 | Two simultaneous promotions leave one active version | `tests/test_concurrency.py` |
 
 ## Design decisions
@@ -863,7 +864,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 686 tests pass; 5 skip (cosign/OTel absent)
+uv run pytest                                   # 704 tests pass; 5 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -912,7 +913,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          686 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          704 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result

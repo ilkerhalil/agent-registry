@@ -1,0 +1,47 @@
+name: publish-npm
+
+# TypeScript istemcisi (`@agent-registry/sdk`) npm'e yalnız elle ya da `npm-v*` etiketiyle çıkar.
+# Kimlik: depo sırrı `NPM_TOKEN` (npmjs → Access Tokens → Granular, publish yetkili, paket
+# yayıncısı ilkerhalil). Token yoksa job `ENEEDAUTH` ile durur — bu beklenen davranıştır.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["npm-v*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org
+      - name: Install, typecheck, build and test
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm test
+      - name: Show what would be published
+        run: npm pack --dry-run
+      - name: Refuse to publish without a token
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "error: secrets.NPM_TOKEN is not set; add a granular npm token with publish rights" >&2
+            exit 1
+          fi
+          npm whoami
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public

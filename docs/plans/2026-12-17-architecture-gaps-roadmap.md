@@ -317,6 +317,11 @@ gate'te kanıtlı.
   zorunlu subject, B: yazma kapsamlı manifestin kullanıcı bağlamında reddi). 3.3 `GateCheck`:
   `agent-registry-sdk/src/docket/gateway.py` (SDK 0.2.0), 13 yardımcı test + 6 örnek testi,
   `docs/gateway-adapter.md`, `examples/gateway_adapter.py`.
-- **Faz 4 — açık.** 4.1 imzalı arşiv, 4.2 npm yayını yapılmadı.
-- Ölçülen: sunucu **669 geçti / 6 atlandı**, dört paket **787 test**, migration **27**, gate **13
-  kontrol**, sürüm **0.9.0**, SDK **0.2.0**.
+- **Faz 4 — 4.1 bitti, 4.2 anahtar bekliyor.** 4.1 imzalı arşiv: `docket archive-audit` JSONL'in
+  yanına `archive.manifest.json` yazıyor (dosya sha256, satır sayısı, son audit_id, imzalı kök);
+  `docket verify-archive` dosyayı ve kök imzasını denetliyor, bozuk arşivde 2 ile çıkıyor
+  (`src/agent_registry/archive.py`, 21 test). 4.2: TS paketi derleniyor ve 13 testi yerelde
+  geçiyor, `.github/workflows/publish-npm.yml` eklendi; `npm whoami` hâlâ `ENEEDAUTH` — npm
+  hesabındaki org + granular token (veya `NPM_TOKEN` sırrı) kullanıcıda.
+- Ölçülen: sunucu **704 geçti / 5 atlandı**, dört paket **839 test**, migration **27**, gate **13
+  kontrol**, sürüm **0.10.0**, SDK **0.2.0**.

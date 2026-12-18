@@ -4,6 +4,24 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.10.0
+
+Phase 4.1 of the gap roadmap: the exported audit file now carries proof of what it was.
+
+- **`docket archive-audit` writes a manifest beside the JSONL** (`audit.manifest.json`):
+  `created_at`, `before`, `file`, `file_sha256`, `line_count`, `last_audit_id`, and the signed
+  root from `/v1/transparency/root` at that moment (`tree_size`, `root_hash`, `signed_at`,
+  `signature`). Previously the command wrote only the JSONL, with nothing tying the file to the
+  ledger.
+- **`docket verify-archive <file>` (and `--json`)** re-checks the file digest, the file name in
+  the manifest, the row count, the last audit id, `tree_size >= line_count`, and the root
+  signature with the registry's signing key; any edit to the file or to the manifest exits 2
+  with the reason. WORM delivery stays operational — docket produces the evidence, not the
+  storage.
+- **TypeScript client:** `.github/workflows/publish-npm.yml` (manual dispatch or `npm-v*` tag)
+  builds, tests and publishes `@agent-registry/sdk` with provenance once `NPM_TOKEN` is set;
+  local build and 13 tests pass, the npm account still needs the token/org.
+
 ## 0.9.0
 
 Phase 3 of the gap roadmap: who a run is on behalf of, and the gateway contract that carries it.

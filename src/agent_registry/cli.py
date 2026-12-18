@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import service, store
+from .archive import ArchiveError, verify_archive, write_manifest
 from .artifacts import FileSystemStore
 from .config import get_settings
 from .db import close_pool, init_schema
@@ -409,7 +410,34 @@ def cmd_archive_audit(args) -> int:
     rows = store.audit_events_before(before, args.limit)
     lines = [json.dumps(row, ensure_ascii=False, default=str) for row in rows]
     Path(args.out).write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    # Manifest: dosyanın özeti + o andaki imzalı kök (silinen yok, yalnız kanıt).
+    manifest = write_manifest(
+        args.out,
+        before=before.isoformat(),
+        row_count=len(rows),
+        last_audit_id=rows[-1]["id"] if rows else None,
+        root=service.transparency_root(),
+    )
     print(f"archived {len(rows)} event(s) to {args.out}")
+    print(f"manifest {manifest}")
+    return 0
+
+
+def cmd_verify_archive(args) -> int:
+    """Arşiv dosyasını manifestine karşı doğrular; bozulmuşsa 2 ile çıkar."""
+    try:
+        summary = verify_archive(args.path)
+    except ArchiveError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(summary, ensure_ascii=False, sort_keys=True))
+    else:
+        print(
+            f"archive ok: {summary['line_count']} event(s), "
+            f"last audit id {summary['last_audit_id']}, "
+            f"root tree_size {summary['tree_size']}"
+        )
     return 0
 
 
@@ -706,11 +734,19 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("expire-approvals", help="reject expired pending promotions")
     s.set_defaults(func=cmd_expire_approvals)
 
-    s = sub.add_parser("archive-audit", help="export audit events to JSONL (no deletion)")
+    s = sub.add_parser(
+        "archive-audit",
+        help="export audit events to JSONL plus a signed manifest (no deletion)",
+    )
     s.add_argument("--before", required=True, help="ISO-8601 timestamp with timezone")
     s.add_argument("--out", required=True, help="output .jsonl path")
     s.add_argument("--limit", type=int, default=10_000)
     s.set_defaults(func=cmd_archive_audit)
+
+    s = sub.add_parser("verify-archive", help="verify an audit archive against its signed manifest")
+    s.add_argument("path", help="the .jsonl file written by archive-audit")
+    s.add_argument("--json", action="store_true", help="print the summary as JSON")
+    s.set_defaults(func=cmd_verify_archive)
 
     s = sub.add_parser("deliver-webhooks", help="deliver pending webhook outbox rows")
     s.add_argument("--limit", type=int, default=50)

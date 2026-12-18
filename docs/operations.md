@@ -93,6 +93,31 @@ Webhook outbox rows are delivered and marked; `docket deliver-webhooks` is safe 
 retries with backoff. `docket expire-approvals` rejects pending promotions whose approval window
 passed — run it before you look at `docket report`, or the report will look healthier than reality.
 
+## Signed audit archive
+
+`docket archive-audit` exports audit rows and, beside them, a manifest that ties the file to the
+ledger:
+
+```bash
+docket archive-audit --before "$(date -u +%FT%TZ)" --out /var/archive/audit.jsonl
+docket verify-archive /var/archive/audit.jsonl          # exit 0 = ok, 2 = mismatch
+```
+
+`audit.manifest.json` (same stem as the JSONL) carries `created_at`, `before`, `file`,
+`file_sha256`, `line_count`, `last_audit_id`, and the signed root returned by
+`/v1/transparency/root` at that moment — `{tree_size, root_hash, signed_at, signature}`. The proof
+is: *this file had N rows, ending at audit id M, when the ledger's signed root was R.*
+`verify-archive` recomputes the file digest, checks the manifest names this file, counts rows, checks
+the last audit id, requires `root.tree_size >= line_count`, and verifies the root signature with the
+registry's signing key — any edit to the JSONL or to the manifest's root fails with exit 2. With
+`--json` it prints `{file, manifest, line_count, last_audit_id, tree_size, root_hash, complete}`;
+`complete` is true when the archive is the whole ledger (`tree_size == line_count`).
+
+Limits: the root covers the entire ledger, so for a partial archive it binds the file, not each row
+to the tree — prove one row with `/v1/transparency/proof?audit_id=`. WORM delivery, retention and
+the schedule are operational; the manifest changes on every run (`signed_at`), so archive once per
+period and keep the manifest next to the JSONL. Verify on read, not only on write.
+
 ## What to alert on
 
 The metrics endpoint (`GET /metrics`, security role) exposes request counts, latencies and the state
