@@ -1,7 +1,7 @@
 # Publishing docket to PyPI
 
-Four distributions, one order. All four are on the index: `docket-sdk` at `0.2.0`, `docket-runner` at `0.1.3`,
-`docket-evalkit` at `0.1.1`, and `docket-server` at `0.10.1`.
+Four distributions, one order. All four are on the index: `docket-sdk` at `0.2.0`, `docket-runner` at `0.1.4`,
+`docket-evalkit` at `0.1.2`, and `docket-server` at `0.10.1`.
 
 The server was the last one out, and not by choice. Its wheel carried no `sql/` and no `catalogs/`,
 so `docket init-db` failed for anyone who installed instead of cloning; `force-include` puts both
@@ -12,8 +12,8 @@ working install path, not a stub.
 | Distribution | Repository | Import | CLI | Version |
 |---|---|---|---|---|
 | `docket-sdk` | `agent-registry-sdk` | `docket` | — | 0.2.0 |
-| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.3 |
-| `docket-evalkit` | `evalkit` | `docket_evalkit` | `docket-evalkit` | 0.1.1 |
+| `docket-runner` | `agent-runner` | `docket_runner` | `docket-runner` | 0.1.4 |
+| `docket-evalkit` | `evalkit` | `docket_evalkit` | `docket-evalkit` | 0.1.2 |
 | `docket-server` | `agent-registry` | `agent_registry` | `docket` | 0.10.1 |
 
 The repositories keep their original names; only the distributions are `docket-*`. PyPI normalises
@@ -21,7 +21,7 @@ The repositories keep their original names; only the distributions are `docket-*
 
 ## Order matters
 
-`docket-runner` and `docket-evalkit` both declare `docket-sdk>=0.1.0,<0.2`. Publishing them before
+`docket-runner` and `docket-evalkit` both declare `docket-sdk>=0.2.0,<0.3`. Publishing them before
 the SDK means their installs cannot resolve. Publish the SDK first, confirm it is on the index, then
 the other two, then (optionally) the server.
 
@@ -40,7 +40,7 @@ publisher*:
 - Workflow name: `publish.yml`
 - Environment name: `pypi`
 
-Shipped: `docket-sdk` at `0.2.0`, `docket-runner` at `0.1.3`, `docket-evalkit` at `0.1.1`, `docket-server` at
+Shipped: `docket-sdk` at `0.2.0`, `docket-runner` at `0.1.4`, `docket-evalkit` at `0.1.2`, `docket-server` at
 `0.10.1` — all published by tag from their repositories. The pending publishers converted into normal
 trusted publishers on first use, so the next release needs **no PyPI form at all** — bump `version`
 in `pyproject.toml`, commit, push, then tag the same commit:
