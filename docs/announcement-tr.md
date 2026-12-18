@@ -28,7 +28,7 @@ Katalog artık dışarıdan da beslenebiliyor: `docket import-mcp` resmî MCP Re
 hepsi `pending` doğar — kayıt bir iddiadır, onay insan kararı. Verilen yetki Cedar ya da Rego olarak
 dışa veriliyor; kararı kendi gateway'in uygulayabilir. Hiçbiri kaydın içinde çalışmıyor.
 
-787 test (dört paket), %92 satır kapsamı, CI yeşil, MIT lisans, çalışan örnekler.
+821 test (dört paket), %92 satır kapsamı, CI yeşil, MIT lisans, çalışan örnekler.
 
 Repo: https://github.com/ilkerhalil/agent-registry
 

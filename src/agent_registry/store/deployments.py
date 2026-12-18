@@ -120,14 +120,16 @@ def insert_attestation(
     outcome: str = "unknown",
     error_code: str | None = None,
     cost_usd: float | None = None,
+    subject_type: str | None = None,
+    subject: str | None = None,
 ) -> dict | None:
     """run_id tekildir; aynı çalıştırma tekrar bildirilirse None döner."""
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO runtime_attestation
                  (agent_id, version_id, tenant, env, region, manifest_hash, run_id,
-                reported_by, outcome, error_code, cost_usd)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                reported_by, outcome, error_code, cost_usd, subject_type, subject)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (run_id) DO NOTHING
                RETURNING id, reported_at""",
             (
@@ -142,6 +144,8 @@ def insert_attestation(
                 outcome,
                 error_code,
                 cost_usd,
+                subject_type,
+                subject,
             ),
         )
         return cur.fetchone()

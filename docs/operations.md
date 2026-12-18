@@ -234,3 +234,10 @@ curl "$REGISTRY/v1/agents/acme/support-bot/versions/1.4.0/policy?format=cedar&en
 
 Pin `policy_hash` next to `manifest_hash` in CI; both move together because both come from the
 manifest. See [policy-export.md](policy-export.md).
+
+On the call path, `docket.gateway.GateCheck` (SDK) does the freeze and grant checks and hands the
+policy context to your engine. Two operands to set per gateway: `ttl_seconds` (default 5 — how long
+a freeze can go unseen) and `max_stale_seconds` (default 30 — how long the gateway serves when the
+registry is unreachable before it answers 503). A 423 means the agent or its tenant is frozen;
+a 503 means the gateway lost the registry; a 403 `policy denied` means your engine said no.
+See [gateway-adapter.md](gateway-adapter.md).

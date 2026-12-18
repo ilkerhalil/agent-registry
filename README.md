@@ -195,8 +195,8 @@ pip install docket-evalkit    # produce the eval evidence the gate accepts
 pip install docket-server     # the control plane (docket init-db && docket serve)
 ```
 
-Verified from a clean virtualenv: `0.1.5` for the sdk, `0.1.3` for the runner, `0.1.1` for the evalkit,
-`0.8.0` for the server; the server install runs `init-db` (26 migrations), `doctor`, `import-mcp` and
+Verified from a clean virtualenv: `0.2.0` for the sdk, `0.1.3` for the runner, `0.1.1` for the evalkit,
+`0.9.0` for the server; the server install runs `init-db` (27 migrations), `doctor`, `import-mcp` and
 `serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
@@ -488,8 +488,8 @@ POST /v1/agents/{tenant}/{name}/versions/{semver}:retire
 POST /v1/agents/{tenant}/{name}/versions/{semver}:block   refuse a bad version outright
 POST /v1/promotions/{promotion_id}/approve     second-actor approval (four-eyes)
 POST /v1/agents/{tenant}/{name}:retire         retire the whole agent
-GET  /v1/agents/{tenant}/{name}/resolve?env=&region=&routing_key=  signed resolve
-POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded
+GET  /v1/agents/{tenant}/{name}/resolve?env=&region=&routing_key=&subject_type=&subject=  signed resolve
+POST /v1/agents/{tenant}/{name}/attest         runtime reports the version it loaded (+ subject_type, subject)
 POST /v1/agents/{tenant}/{name}/deployments/{env}/{region}:drain  stop routing to a region
 GET  /v1/agents?tenant=&owner=&stale=&limit=&offset=  inventory (agents + total)
 GET  /v1/agents/{tenant}/{name}                one agent: active version, scopes, freeze state
@@ -777,6 +777,19 @@ Amazon Bedrock AgentCore Policy accepts (`AgentCore::Action::"<Target>___<tool>"
 Cedar into ToolHive, agentgateway's policy hook, or an Envoy `ext_authz` filter in front of OPA:
 [docs/policy-export.md](docs/policy-export.md).
 
+**On the call path.** `docket.gateway.GateCheck` (in the SDK) is the small companion for a gateway:
+it caches `/v1/revocations` (TTL 5 s, fail-closed 503 after 30 s without the registry), verifies the
+grant against the tool name and required scopes, and hands `tainted`, `batch_records`,
+`pilot_group` and `approval_ids` to your policy engine — 423 for a frozen agent, 403 for a bad
+grant or a policy denial. It carries the contract, not an engine: no policy evaluation, no taint
+detection. LiteLLM hook, Envoy `ext_authz` and Cedar/OPA wiring:
+[docs/gateway-adapter.md](docs/gateway-adapter.md), runnable in `examples/gateway_adapter.py`.
+
+**Who it runs for.** `resolve` and `attest` accept an optional `subject_type`
+(`customer|employee|system`) and an anonymised `subject` — written to the audit detail and the
+`runtime_attestation` row, never a token (a `token` field or query parameter is a 422). Sending one
+without the other is a 422; omitting both leaves the record exactly as before.
+
 **A record that survives the deployment.** The grant proves what the agent may do *now*; it says
 nothing to a third party a year later. `GET …/agent-manifest` signs the approved version as an
 [Agent Manifest v0.2](docs/agent-manifest.md) (COSE_Sign1, Ed25519) with `profile:
@@ -850,7 +863,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 669 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 686 tests pass; 5 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -899,7 +912,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          669 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          686 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result

@@ -4,6 +4,26 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.9.0
+
+Phase 3 of the gap roadmap: who a run is on behalf of, and the gateway contract that carries it.
+
+- **`subject` on resolve and attest.** Optional `subject_type` (`customer|employee|system`) plus an
+  anonymised `subject` — both or neither (`422 subject_pair_incomplete`). Resolve adds them to the
+  `version.resolve` audit detail; attest stores them on the new `runtime_attestation.subject_type` /
+  `subject` columns (migration 027) and in `version.attest`. A token is never accepted or stored:
+  `token` in the attest body (`extra="forbid"`) or in the resolve query
+  (`422 token_not_accepted`). Omitting both leaves every byte of the record as it was in 0.8.0;
+  the subject is tenant-checked like any other write.
+- **Gateway adapter contract** ships in `docket-sdk` 0.2.0 as `docket.gateway.GateCheck`
+  (TTL-cached revocations + fail-closed 503, grant/scope check, policy context); the server adds no
+  route — it reads the existing `/v1/revocations`. Wiring for LiteLLM, Envoy `ext_authz` and
+  Cedar/OPA: `docs/gateway-adapter.md`; runnable example: `examples/gateway_adapter.py`.
+- **Token-exchange spike** (`docs/plans/2026-12-18-token-exchange-spike.md`) records the RFC 8693
+  question and the two options — A: `act`/`may_act` verification plus mandatory subject, B:
+  same-token read-only with write-scope manifests refused. No code until the bank answers.
+- SDK pin raised to `docket-sdk>=0.2.0,<0.3`.
+
 ## 0.8.0
 
 Closes the first phase of the gap roadmap against the target architecture

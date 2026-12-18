@@ -79,6 +79,8 @@ def resolve(
     routing_key: str | None = None,
     actor: str = "runtime",
     source_ip: str | None = None,
+    subject_type: str | None = None,
+    subject: str | None = None,
 ) -> dict:
     agent = store.get_agent(tenant, name)
     if not agent:
@@ -193,6 +195,7 @@ def resolve(
             "canary": is_canary,
             "fallback": fallback,
             "region_chain": chain,
+            **({"subject_type": subject_type, "subject": subject} if subject else {}),
         },
         source_ip=source_ip,
     )
@@ -230,6 +233,8 @@ def attest(
     outcome: str = "unknown",
     error_code: str | None = None,
     cost_usd: float | None = None,
+    subject_type: str | None = None,
+    subject: str | None = None,
 ) -> dict:
     """Runtime'ın yüklediği sürümü kaydeder; aktif deployment ile eşleşmezse fail-closed."""
     with transaction():
@@ -293,6 +298,8 @@ def attest(
             outcome=outcome,
             error_code=error_code,
             cost_usd=cost_usd,
+            subject_type=subject_type,
+            subject=subject,
         )
         if row is None:
             return {"recorded": False, "run_id": run_id, "reason": "duplicate run_id"}
@@ -309,6 +316,7 @@ def attest(
                 "run_id": run_id,
                 "outcome": outcome,
                 "error_code": error_code,
+                **({"subject_type": subject_type, "subject": subject} if subject else {}),
             },
             source_ip=source_ip,
         )

@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..manifest import AgentManifest
 
@@ -32,7 +32,13 @@ class PromoteIn(BaseModel):
     canary_weight: int = Field(default=0, ge=0, le=100)
 
 
+SubjectType = Literal["customer", "employee", "system"]
+
+
 class AttestIn(BaseModel):
+    # Bilinmeyen alan (özellikle `token`) sessizce kabul edilmez: 422.
+    model_config = ConfigDict(extra="forbid")
+
     version: str = Field(min_length=1)
     manifest_hash: str = Field(min_length=1)
     env: str = "prod"
@@ -42,6 +48,15 @@ class AttestIn(BaseModel):
     outcome: Literal["ok", "error", "aborted", "unknown"] = "unknown"
     error_code: str | None = Field(default=None, max_length=120)
     cost_usd: float | None = Field(default=None, ge=0)
+    # "Kimin adına": çalıştırma bir müşteri/çalışan/sistem adına yapıldıysa.
+    subject_type: SubjectType | None = None
+    subject: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _subject_pair(self) -> "AttestIn":
+        if (self.subject is None) != (self.subject_type is None):
+            raise ValueError("subject and subject_type must be sent together")
+        return self
 
 
 class FreezeIn(BaseModel):

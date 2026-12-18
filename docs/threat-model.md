@@ -171,6 +171,31 @@ cloud metadata) and HTTP redirects unless `WEBHOOK_ALLOW_LINK_LOCAL=true` is set
 reach — private service addresses included, because self-hosted receivers usually live there. Pair
 webhooks with a network egress policy; the registry cannot know which internal hosts are legitimate.
 
+### 11. A caller that lies about the subject
+
+`resolve` and `attest` accept an optional `subject_type` (`customer|employee|system`) + anonymised
+`subject`; the pair is stored in the audit detail and on `runtime_attestation`, the caller's token is
+never accepted (`token` in the body or query is a 422) and the pair is tenant-checked like any other
+write.
+
+**Residual risk:** until the identity provider issues delegated tokens (RFC 8693 `act`/`may_act`,
+see `docs/plans/2026-12-18-token-exchange-spike.md`), the subject is what the calling runtime
+*claims*, not what the IdP proved. Treat it as "who the run says it was on behalf of", and treat
+"who it actually was" as the caller's actor alone.
+
+### 12. A gateway that keeps a stale freeze or skips a rule
+
+`docket.gateway.GateCheck` is the reference adapter: it polls `/v1/revocations` on a TTL cache,
+answers 423 for a frozen agent or tenant, 403 for a grant for the wrong tool/agent/scope or a policy
+denial, and 503 once the registry has been unreachable for `max_stale_seconds`. The context keys it
+passes (`tainted`, `batch_records`, `pilot_group`, `approval_ids`) are the ones the exported Cedar/Rego
+policy reads.
+
+**Residual risk:** the cache is per process — a freeze is unseen for up to `ttl_seconds`; and
+`GateCheck` carries the contract, not the engine: the taint signal, the policy decision and the
+scope metadata all come from the gateway. A gateway that never calls `decide`, or renames a context
+key, silently enforces less than the exported policy describes.
+
 ## What is deliberately not defended
 
 - **A malicious model provider.** The registry cannot make the model honest.

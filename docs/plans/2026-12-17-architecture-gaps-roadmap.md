@@ -300,7 +300,7 @@ gate'te kanıtlı.
 
 ---
 
-## Uygulama durumu (17 Aralık 2026, 0.8.0)
+## Uygulama durumu (18 Aralık 2026, 0.9.0)
 
 - **Faz 1 — bitti.** 1.1–1.4 uygulandı: katalog üst verisi (`025_capability_metadata.sql`),
   `allowed_callers`/`pilot_groups` + on üçüncü `callers` kontrolü, ihraç edilen Cedar/Rego
@@ -310,7 +310,13 @@ gate'te kanıtlı.
   değişiklik sınıfına göre onay (`approvals_on_content_change`), 2.3 `cloud_allowed` + rol
   etiketli onay (`required_approver_roles`, `promotion_approval.approver_roles`), 2.4 model
   sabitleme + bulut denetimi (gate `models` kontrolü).
-- **Faz 3–4 — açık.** 3.1 `subject`, 3.2 RFC 8693 spike, 3.3 `GateCheck` paketi, 4.1 imzalı arşiv,
-  4.2 npm yayını yapılmadı.
-- Ölçülen: sunucu **669 geçti / 6 atlandı**, dört paket **787 test**, migration **26**, gate **13
-  kontrol**, sürüm **0.8.0**, SDK **0.1.5**.
+- **Faz 3 — bitti.** 3.1 `subject`: `resolve`/`attest` üzerinde opsiyonel `subject_type` + `subject`
+  (`027_subject.sql`; audit `detail` + `runtime_attestation` sütunları; `token` gövdede/query'de 422,
+  ikilinin yarısı 422; kiracı denetimi). 3.2 RFC 8693 spike karar kaydı:
+  `docs/plans/2026-12-18-token-exchange-spike.md` — kod banka cevabına bağlı (A: `act`/`may_act` +
+  zorunlu subject, B: yazma kapsamlı manifestin kullanıcı bağlamında reddi). 3.3 `GateCheck`:
+  `agent-registry-sdk/src/docket/gateway.py` (SDK 0.2.0), 13 yardımcı test + 6 örnek testi,
+  `docs/gateway-adapter.md`, `examples/gateway_adapter.py`.
+- **Faz 4 — açık.** 4.1 imzalı arşiv, 4.2 npm yayını yapılmadı.
+- Ölçülen: sunucu **669 geçti / 6 atlandı**, dört paket **787 test**, migration **27**, gate **13
+  kontrol**, sürüm **0.9.0**, SDK **0.2.0**.

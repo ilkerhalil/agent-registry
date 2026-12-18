@@ -1,0 +1,129 @@
+# Gateway adapter — freezing and grant checks on the call path
+
+docket decides at promotion; a gateway decides per call. `GateCheck`
+(`docket.gateway` in `docket-sdk`) is a small reference helper for that second decision. It
+**does not evaluate policy and does not detect taint** — it gathers what a policy engine needs
+and fails closed when it cannot:
+
+1. reads `/v1/revocations` on a TTL cache (`ttl_seconds`, default 5) and refuses a frozen agent
+   (agent-wide or tenant-wide) with **423**;
+2. verifies the signed grant with the tool name as audience and checks `required_scopes` (**403**);
+3. hands the call context to your decision function — `tainted`, `batch_records`, `pilot_group`,
+   `approval_ids`, `subject` — the same names the exported Cedar/Rego policy reads
+   (`docs/policy-export.md`);
+4. fails closed with **503** when the registry has been unreachable for longer than
+   `max_stale_seconds` (default 30) — a gateway that cannot learn about a freeze stops allowing.
+
+## Decision table
+
+| status | `reason` | when |
+|---|---|---|
+| 200 | `ok` | not frozen, grant valid for this tool and agent, scopes covered, engine allowed (or no engine) |
+| 403 | grant error text | bad signature, expired grant, wrong audience, missing scope, grant for another agent/tenant |
+| 403 | `policy denied` | your `decide(context)` returned `False` |
+| 423 | `agent is frozen` | agent or its tenant has an active freeze |
+| 503 | `revocation state unknown: …` | registry unreachable past `max_stale_seconds` |
+
+## Using it
+
+```python
+from docket.gateway import GateCheck
+from docket.signers import HmacSigner
+
+gate = GateCheck(
+    base_url="https://registry.internal",
+    api_key=os.environ["REGISTRY_RUNTIME_KEY"],  # runtime or publisher role reads /v1/revocations
+    tenant="denizbank",
+    agent="claim-triage",
+    grant_verifier=HmacSigner(
+        os.environ["REGISTRY_SIGNING_KEY"]
+    ),  # or Ed25519Signer(public_key_path=…)
+)
+
+decision = gate.check(
+    tool="branch_assign",
+    grant_token=grant_token,  # from the resolve response (agent.grant_token in the SDK)
+    required_scopes=["branches:write"],
+    context={"tainted": True, "batch_records": 1500, "approval_ids": ["appr-1"]},
+    decide=lambda ctx: (
+        ctx.get("batch_records", 0) <= 1000 and (not ctx.get("tainted") or ctx.get("approval_ids"))
+    ),
+)
+# decision.allowed / decision.status / decision.reason / decision.context
+```
+
+A runnable FastAPI version lives in `examples/gateway_adapter.py`; the policy function there is an
+example, replace it with a Cedar/OPA evaluation. One `GateCheck` instance is configured for one
+agent (and its tenant); a gateway serving several agents keeps one instance per agent so each
+`/v1/revocations` cursor and cache belongs to a known tenant.
+
+## Wiring it into a gateway
+
+**LiteLLM (pre-call hook).** In a custom callback's `async_pre_call_hook`, extract the grant the
+caller sent (for example `metadata["grant_token"]`), map the model's tool call to
+`tool`/`required_scopes`, call `gate.check(...)` and raise on `not decision.allowed`:
+
+```python
+class DocketGate:
+    def __init__(self, gate):
+        self.gate = gate
+
+    async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
+        ctx = data.get("metadata", {})
+        decision = self.gate.check(
+            tool=ctx["tool"],
+            grant_token=ctx["grant_token"],
+            required_scopes=ctx.get("required_scopes", []),
+            context={
+                k: ctx[k]
+                for k in ("tainted", "batch_records", "pilot_group", "approval_ids")
+                if k in ctx
+            },
+            decide=self.policy,
+        )
+        if not decision.allowed:
+            raise PermissionError(f"{decision.status}: {decision.reason}")
+```
+
+LiteLLM 1.107.0 and 1.82.7/1.82.8 were affected by supply-chain incidents
+(GHSA-5mg7-485q-xm76, GHSA-92x9-889m-jgmw); pin a clean release (1.106.2 was clean) before adding a hook.
+
+**Envoy `ext_authz`.** Run a small adapter service that exposes `POST /check` and translates the
+request into `gate.check(...)` — `examples/gateway_adapter.py` is that adapter. Point the HTTP
+`ext_authz` filter at it and map statuses: 200 → allow, 401/403 → deny, 423/503 → deny with the
+returned body. Envoy's own config:
+
+```yaml
+http_filters:
+  - name: envoy.filters.http.ext_authz
+    typed_config:
+      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+      http_service:
+        server_uri:
+          uri: http://gateway-adapter:8090
+          cluster: gateway-adapter
+          timeout: 0.2s
+        path_prefix: /call
+        authorization_request:
+          allowed_headers:
+            patterns:
+              - name: x-agent-grant
+```
+
+**Cedar / OPA.** `GateCheck` only carries the context; the engine evaluates the exported policy.
+For OPA, send `decision.context` as `input.context` to the bundle generated by
+`GET …/policy?format=rego`; for Cedar pass the same keys as `context` to `cedar authorize`. The
+rule bodies expect exactly the key names `approval_ids`, `tainted`, `batch_records`,
+`pilot_group` — renaming them in the adapter quietly disables rules 3, 4 and 7.
+
+## Limits
+
+- The freeze cache is per process and cursor-based; a restart re-reads from cursor 0, which is
+  correct but costs one full delta fetch.
+- `ttl_seconds` bounds how long a freeze can go unseen; `max_stale_seconds` bounds how long the
+  gateway keeps serving when the registry is down. Both are the operator's choice of staleness vs
+  availability; the defaults (5 s / 30 s) match the runner's.
+- There is no shared cache and no push channel: N gateway replicas mean N polls of
+  `/v1/revocations`.
+- `GateCheck` does not validate that `grant_token` belongs to the request's subject, does not
+  detect taint, and does not meter spend — those are the runner's or the gateway's job.
