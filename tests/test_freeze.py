@@ -2,7 +2,7 @@
 
 from agent_registry import store
 
-from .conftest import EVAL, MANIFEST, PUBLISHER, RUNTIME, SECURITY
+from .conftest import EVAL, MANIFEST, RUNTIME, SECURITY
 from .test_catalogs import _seed_catalogs
 
 BASE = "/v1/agents/denizbank/claim-triage"
