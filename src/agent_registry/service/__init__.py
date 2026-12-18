@@ -6,7 +6,13 @@ from .agent_manifest import as_json as as_agent_manifest_json
 from .agent_manifest import build as export_agent_manifest
 from .agent_manifest import record_export as record_agent_manifest
 from .agent_manifest import verify as verify_agent_manifest
-from .catalogs import load_catalog_data, server_impact
+from .catalogs import (
+    effective_models,
+    effective_teams,
+    effective_tools,
+    load_catalog_data,
+    server_impact,
+)
 from .common import RegistryError
 from .freeze import (
     freeze,
@@ -91,6 +97,9 @@ __all__ = [
     "record_observation",
     "upsert_mcp_server",
     "load_catalog_data",
+    "effective_tools",
+    "effective_models",
+    "effective_teams",
     "promote_version",
     "promotion_context",
     "register_agent",

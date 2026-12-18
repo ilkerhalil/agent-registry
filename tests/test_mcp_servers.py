@@ -125,3 +125,14 @@ def test_the_server_list_counts_its_tools(client):
     ]
 
     assert entry["tools"] == 1
+
+
+def test_a_shipped_server_and_its_file_tools_are_readable(client):
+    """Sürümlenmiş sunucu dosyası registry satırı olmadan da okunur ve araçlarını sayar."""
+    detail = client.get("/v1/catalogs/servers/kb-mcp").json()
+
+    assert detail["source"] == "catalog"
+    assert [t["name"] for t in detail["tools"]] == ["doc_fetch", "kb_search"]
+
+    impact = client.get("/v1/catalogs/servers/kb-mcp/impact").json()
+    assert impact["tools"] == ["doc_fetch", "kb_search"]

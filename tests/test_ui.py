@@ -128,3 +128,12 @@ def test_the_servers_table_tells_pending_apart_from_revoked():
     assert '"Source"' in source
     assert 'row.status === "pending" ? "pending" : "rejected"' in source
     assert 'row.source ? el("code", { text: row.source }) : "manual"' in source
+
+
+def test_the_unfreeze_button_does_not_approve_its_own_request():
+    """İki aktör kuralı: aynı anahtarla açılan talep onaylanamaz (409 self_approval)."""
+    source = (WEB / "app.js").read_text(encoding="utf-8")
+
+    assert "a different security key must approve" in source
+    assert "Approve it now as security?" not in source
+    assert "request.reused" in source

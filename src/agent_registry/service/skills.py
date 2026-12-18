@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from .. import store
+from .catalogs import load_catalog_data
 from .common import RegistryError
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{2,62}$")
@@ -81,11 +82,26 @@ def delete_skill(tenant: str, name: str, *, actor: str) -> dict:
 
 
 def skills(tenant: str) -> dict:
-    return {"skills": store.list_skills(tenant)}
+    """Etkin beceri kataloğu: sürümlenmiş dosya + registry kayıtları (`source` söyler)."""
+    db_rows = store.list_skills(tenant)
+    db_names = {row["name"] for row in db_rows}
+    rows: list[dict] = []
+    for entry in load_catalog_data(tenant)["skills"]["skills"]:
+        row = dict(entry)
+        if row["name"] in db_names:
+            row["source"] = "registry"
+        else:
+            row["source"] = "catalog"
+            row["agents"] = len(store.agents_using_skill(row["name"], tenant))
+        rows.append(row)
+    return {"skills": rows}
 
 
 def skill_detail(tenant: str, name: str) -> dict:
     row = store.get_skill(tenant, name)
-    if row is None:
+    if row is not None:
+        return {**row, "agents": store.agents_using_skill(name, tenant), "source": "registry"}
+    merged = next((row for row in skills(tenant)["skills"] if row["name"] == name), None)
+    if merged is None:
         raise RegistryError(f"skill {name!r} is not registered", status=404, code="skill_not_found")
-    return {**row, "agents": store.agents_using_skill(name, tenant)}
+    return {**merged, "agents": store.agents_using_skill(name, tenant)}

@@ -66,15 +66,27 @@ def test_the_same_skill_twice_is_approved_once(client):
 
 
 def test_deleting_a_skill_needs_the_security_role_and_is_audited(client, security_client):
-    _skill(client)
+    _skill(client, "tone-check", required_scopes=[])
 
-    assert client.delete("/v1/catalogs/skills/claim-brief").status_code == 403
-    deleted = security_client.delete("/v1/catalogs/skills/claim-brief?tenant=denizbank")
+    assert client.delete("/v1/catalogs/skills/tone-check").status_code == 403
+    deleted = security_client.delete("/v1/catalogs/skills/tone-check?tenant=denizbank")
     assert deleted.status_code == 200
 
-    assert client.get("/v1/catalogs/skills").json()["skills"] == []
+    names = {s["name"] for s in client.get("/v1/catalogs/skills").json()["skills"]}
+    assert "tone-check" not in names
+    # Sürümlenmiş dosyadaki beceriler tabandır: registry satırı silinince kaybolmazlar.
+    assert {"claim-brief", "policy-answer", "branch-router"} <= names
     actions = [e["action"] for e in security_client.get("/v1/audit").json()["events"]]
     assert "catalog.skill.delete" in actions
+
+
+def test_a_shipped_skill_is_readable_without_a_registry_row(client):
+    detail = client.get("/v1/catalogs/skills/claim-brief")
+
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["source"] == "catalog"
+    assert body["required_scopes"] == ["claims:read"]
 
 
 def test_deleting_a_skill_that_does_not_exist_is_a_404(client, security_client):

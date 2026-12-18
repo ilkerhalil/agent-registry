@@ -66,6 +66,40 @@ def load_catalog_data(tenant: str | None = None) -> dict:
     }
 
 
+def _db_names(rows: list[dict]) -> set[str]:
+    return {row["name"] for row in rows}
+
+
+def _with_source(entries: list[dict], db_names: set[str]) -> list[dict]:
+    """Etkin katalog satırları: `source` hangi katmandan geldiğini söyler.
+
+    Okuma uçları kapının gördüğü birleşimi (dosya + registry) döndürür; aksi halde
+    `docket gate` bir aracı kabul ederken `/ui` "katalogda araç yok" diyordu.
+    """
+    rows: list[dict] = []
+    for entry in entries:
+        row = dict(entry)
+        row["source"] = "registry" if row.get("name") in db_names else "catalog"
+        rows.append(row)
+    return rows
+
+
+def effective_tools(tenant: str) -> dict:
+    db_rows = store.list_tools(tenant)
+    merged = load_catalog_data(tenant)["tools"]["tools"]
+    return {"tools": _with_source(merged, _db_names(db_rows))}
+
+
+def effective_models(tenant: str) -> dict:
+    db_rows = store.list_models(tenant)
+    merged = load_catalog_data(tenant)["models"]["models"]
+    return {"models": _with_source(merged, _db_names(db_rows))}
+
+
+def effective_teams(tenant: str) -> dict:
+    return {"teams": load_catalog_data(tenant)["teams"]["teams"]}
+
+
 def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
     """Terfi kararı için kapıyı sunucu tarafında yeniden koşar (istemciye güvenilmez)."""
     catalogs = load_catalog_data(tenant)
@@ -118,7 +152,11 @@ def server_impact(tenant: str, name: str) -> dict:
     Federasyondan gelen bir sunucuyu iptal etmeden önce sorulacak soru: "kim ona bağlı?".
     Ad `io.github.user/name` biçiminde slash taşıdığı için yol değil, kayıt üzerinden yürünür.
     """
-    tools = [row["name"] for row in store.tools_of_server(tenant, name)]
+    tools = sorted(
+        row["name"]
+        for row in load_catalog_data(tenant)["tools"]["tools"]
+        if row.get("server") == name
+    )
     agents: list[dict] = []
     for tool in tools:
         agents.extend(store.agent_versions_using("tools", tool, tenant))

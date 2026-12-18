@@ -98,11 +98,17 @@ Staged rollout with exit criteria and rollbacks per stage:
 
 ## Quickstart — ten minutes
 
-Two ways in. The container path needs nothing but Docker:
+Two ways in. Both start from one `.env` — the signing key is the one thing the server refuses to
+run without:
 
 ```bash
 cp .env.example .env
 sed -i "s|^REGISTRY_SIGNING_KEY=.*|REGISTRY_SIGNING_KEY=$(openssl rand -hex 32)|" .env
+```
+
+The container path needs nothing else but Docker:
+
+```bash
 docker compose up -d --build     # app :8100, Postgres :5433
 ```
 
@@ -128,9 +134,11 @@ uv run docket import-mcp --from-registry https://registry.modelcontextprotocol.i
 uv run python examples/demo.py   # register → version → eval → promote → resolve → audit
 ```
 
-The demo expects the catalogs the migrations create. If you have already pointed another example at
-the same database and it rewrote them, the gate refuses (`team not defined`) — that is the gate
-working, not the demo breaking. Use a fresh database:
+The demo reads the versioned catalogues that sit beside the app (`catalogs/*.yaml`, or the copies
+packaged in the wheel when you are outside a checkout). They are the baseline the gate checks
+against; if you have already pointed another example at the same database and it rewrote a shared
+row, the gate refuses (`team not defined`) — that is the gate working, not the demo breaking. Use a
+fresh database:
 
 ```bash
 createdb -h 127.0.0.1 -p 5433 -U registry agentregistry_demo
@@ -196,7 +204,7 @@ pip install docket-server     # the control plane (docket init-db && docket serv
 ```
 
 Verified from a clean virtualenv: `0.2.0` for the sdk, `0.1.3` for the runner, `0.1.1` for the evalkit,
-`0.10.0` for the server; the server install runs `init-db` (27 migrations), `doctor`, `import-mcp` and
+`0.10.1` for the server; the server install runs `init-db` (27 migrations), `doctor`, `import-mcp` and
 `serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
@@ -505,7 +513,7 @@ GET  /metrics                                  Prometheus text format (security 
 PUT  /v1/catalogs/tools/{name}?tenant=         register a tool (publisher/security)
 PUT  /v1/catalogs/models/{name}?tenant=        register a model
 PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
-GET  /v1/catalogs/tools|models|teams?tenant=   read the catalogues (tenant + global)
+GET  /v1/catalogs/tools|models|teams?tenant=   read the effective catalogues (file + registry, `source`)
 GET  /v1/catalogs/{kind}/{name}/impact         which active agents use it (servers: tools + versions)
 PUT  /v1/catalogs/tools/{name}/approval        approve a tool schema hash
 PUT  /v1/catalogs/servers/{name:path}?tenant=  register an MCP server: transport, endpoint, fingerprint
@@ -540,6 +548,11 @@ nothing it cannot read with that key's roles.
 
 ![Overview: agents, freeze state, spend, refusals](docs/screenshots/overview.png)
 
+Catalog reads (`GET /v1/catalogs/…`) show the **effective** catalogue the gate uses: the shipped
+entries from `catalogs/*.yaml` plus the registry rows, with `source: "catalog"` or `"registry"` on
+each row. A registry row wins on a shared name; deleting a registry row removes only that override,
+not the shipped entry — changing a shipped entry is a reviewed commit to `catalogs/`.
+
 | Screen | The question it answers |
 |---|---|
 | Overview | what exists in this tenant, what is live, what is frozen, what it costs |
@@ -548,16 +561,18 @@ nothing it cannot read with that key's roles.
 | Refusals | why a request was refused, field by field, from the stored decision record |
 | Audit | what happened, in order, from the append-only ledger |
 | Transparency | the signed Merkle root, and one audit row's inclusion proof — verified in the browser |
-| Catalogs | tools and models, what depends on them, and which MCP server serves a tool |
+| Catalogs | tools, skills, models and servers — shipped file entries and registry rows, what depends on them |
 | Spend | cost per agent and per model, from the run attestations |
 
 ![Agent detail: active version, scopes, versions, deployments, promotions](docs/screenshots/agent.png)
 
 Read-only by design, with one exception: **freeze**, because during an incident the switch belongs
 where the operator already is. That action needs a `security` or `publisher` key, and its reason is
-stored and audited like any other freeze. Unfreezing from the page walks the two-step request: the
-button opens a request and asks the operator to confirm it as the security approver. Every refusal — including an attempt from the wrong role — lands in the
-Refusals screen with its `decision_id`, so "the button did nothing" has an answer.
+stored and audited like any other freeze. Unfreezing is two people: the button opens a request (or
+reuses the open one), and a **different** security key confirms it — connect with that key and press
+Unfreeze again, or run `docket unfreeze <tenant>/<name> --request-id N`. The same key cannot approve
+its own request (`409 self_approval`). Every refusal — including an attempt from the wrong role —
+lands in the Refusals screen with its `decision_id`, so "the button did nothing" has an answer.
 
 Roles, unchanged from the API: a `publisher` key reads agents, frozen state, refusals and spend; audit
 needs `security`. The page itself needs no key to load; only its calls do.
@@ -864,7 +879,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 704 tests pass; 5 skip (cosign/OTel absent)
+uv run pytest                                   # 708 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -913,7 +928,7 @@ src/agent_registry/
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          704 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          708 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result
@@ -922,7 +937,7 @@ catalogs/       tools.yaml, skills.yaml, servers.yaml, models.yaml, teams.yaml
 
 ## Status
 
-v0.6.0. The API and schema may still change between minor versions. Issues and design arguments are
+v0.10.1. The API and schema may still change between minor versions. Issues and design arguments are
 welcome — especially about where a registry should *refuse* to be helpful.
 
 ## Further reading

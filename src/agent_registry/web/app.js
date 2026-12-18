@@ -477,13 +477,21 @@ async function unfreeze(tenant, name, scope) {
       toast("unfreeze request did not return an id");
       return;
     }
-    if (window.confirm(`Unfreeze request #${id} is open. Approve it now as security?`)) {
+    if (
+      request.reused &&
+      window.confirm(
+        `Request #${id} was opened by ${request.requested_by}. Approve it as security with this key?`,
+      )
+    ) {
       await api(`${base}:unfreeze?request_id=${encodeURIComponent(id)}`, { method: "POST" });
       toast("unfrozen");
       render();
       return;
     }
-    toast(`request #${id} opened — it needs a security approver to confirm`);
+    toast(
+      `request #${id} opened — a different security key must approve it ` +
+        `(switch keys and press Unfreeze again, or: docket unfreeze ${tenant}/${name} --request-id ${id})`,
+    );
   } catch (err) {
     toast(`refused: ${err.error || err.message}`);
   }
@@ -780,7 +788,8 @@ async function viewTransparency(main) {
 async function viewCatalogs(main) {
   main.append(el("h1", { text: "Catalogs" }));
   main.append(el("p", { class: "sub", text:
-    "Approved tools, skills and priced models. Ask what depends on an entry before you change it." }));
+    "Shipped catalogue files plus registry approvals; the registry row wins on a shared name. " +
+    "Ask what depends on an entry before you change it." }));
 
   const out = el("div");
   const impactOut = el("div", { style: "margin-top:18px" });
@@ -882,9 +891,10 @@ async function viewCatalogs(main) {
       }
       if (kind === "skills") {
         out.append(el("div", { class: "table-wrap" }, buildTable(
-          ["Skill", "Owner", "Required scopes", "Agents", "Impact"],
+          ["Skill", "Source", "Owner", "Required scopes", "Agents", "Impact"],
           rows.map((row) => [
             el("code", { text: row.name }),
+            row.source === "registry" ? chip("registry", "active") : chip("catalog", ""),
             row.owner || "—",
             (row.required_scopes || []).length
               ? el("code", { text: (row.required_scopes || []).join(", ") })
@@ -899,9 +909,10 @@ async function viewCatalogs(main) {
       }
       const table = kind === "tools"
         ? buildTable(
-            ["Tool", "Owner", "Required scopes", "Approved", "Observed", "Impact"],
+            ["Tool", "Source", "Owner", "Required scopes", "Approved", "Observed", "Impact"],
             rows.map((row) => [
               el("code", { text: row.name }),
+              row.source === "registry" ? chip("registry", "active") : chip("catalog", ""),
               row.owner || "—",
               (row.required_scopes || []).length
                 ? el("code", { text: (row.required_scopes || []).join(", ") })
@@ -915,15 +926,18 @@ async function viewCatalogs(main) {
                 : "—",
               el("div", { style: "display:flex;gap:6px" },
                 el("button", { class: "btn", text: "Who uses it", onclick: () => showImpact(row.name) }),
-                el("button", { class: "btn", text: "Schema", onclick: () => showObservations(row.name) }),
+                ...(row.source === "registry"
+                  ? [el("button", { class: "btn", text: "Schema", onclick: () => showObservations(row.name) })]
+                  : []),
               ),
             ]),
             "No tools in the catalogue.",
           )
         : buildTable(
-            ["Model", "Provider", "Note", "Impact"],
+            ["Model", "Source", "Provider", "Note", "Impact"],
             rows.map((row) => [
               el("code", { text: row.name }),
+              row.source === "registry" ? chip("registry", "active") : chip("catalog", ""),
               row.provider || "—",
               row.note || "—",
               el("button", { class: "btn", text: "Who uses it", onclick: () => showImpact(row.name) }),

@@ -60,13 +60,16 @@ def test_catalogs_live_in_registry_and_drive_the_gate(client):
 
     r = client.get("/v1/catalogs/tools")
     assert r.status_code == 200
-    assert {t["name"] for t in r.json()["tools"]} == {
-        "policy_lookup",
-        "claim_read",
-        "branch_assign",
-    }
+    tools = {t["name"]: t for t in r.json()["tools"]}
+    # Registry satırı dosyadaki aynı adı gölgeler; gölgelenmeyen dosya girdileri görünür.
+    assert {"policy_lookup", "claim_read", "branch_assign"} <= set(tools)
+    assert all(
+        tools[name]["source"] == "registry"
+        for name in ("policy_lookup", "claim_read", "branch_assign")
+    )
+    assert tools["ticket_create"]["source"] == "catalog"
 
-    # Bu ajanın araçları artık YAML'den değil registry'deki katalogdan geliyor.
+    # Kapı da registry satırını dosya girdisinin üstünde görür ve terfi eder.
     assert _register_and_promote(client).status_code == 200
 
 

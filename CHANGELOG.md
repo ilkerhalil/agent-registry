@@ -4,6 +4,25 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.10.1
+
+- **The UI unfreeze button no longer tries to approve its own request.** With one key the page
+  opened a request and immediately confirmed it as the security approver; under the two-person
+  rule that is `409 self_approval`, so the operator saw an error and the agent stayed frozen. Now
+  the first press only opens (or reuses) the request and says a different security key must
+  confirm it; a reused request opened by someone else can be confirmed, and the prompt names
+  `requested_by`. The README UI paragraph now describes the same rule.
+- **Catalogue reads show what the gate sees.** `GET /v1/catalogs/tools|models|teams|skills|servers`
+  (and the Catalogues screen) returned only registry rows, so on a fresh database the page said "No
+  tools in the catalogue" while promotion passed against the shipped `catalogs/*.yaml`. They now
+  return the effective merge (file baseline + registry override) with `source: "catalog"` or
+  `"registry"`; a shipped server's detail and impact include its file tools too. Delete on a
+  shared name removes only the registry override, as before.
+- **Quickstart:** the `.env` step is shared by the container and source paths (without it
+  `docket doctor` stops at `no signing key configured`), and the Status line says 0.10.1 instead of
+  0.6.0. The quickstart also no longer claims the migrations create the catalogues — the shipped
+  files next to the app do.
+
 ## 0.10.0
 
 Phase 4.1 of the gap roadmap: the exported audit file now carries proof of what it was.

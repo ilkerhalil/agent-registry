@@ -214,19 +214,19 @@ def upsert_team(
 @router.get("/v1/catalogs/tools")
 def get_tools(principal: PrincipalDep, tenant: str | None = Query(default=None)):
     require_role(principal, "publisher", "security")
-    return {"tools": store.list_tools(catalog_tenant(principal, tenant))}
+    return service.effective_tools(catalog_tenant(principal, tenant))
 
 
 @router.get("/v1/catalogs/models")
 def get_models(principal: PrincipalDep, tenant: str | None = Query(default=None)):
     require_role(principal, "publisher", "security")
-    return {"models": store.list_models(catalog_tenant(principal, tenant))}
+    return service.effective_models(catalog_tenant(principal, tenant))
 
 
 @router.get("/v1/catalogs/teams")
 def get_teams(principal: PrincipalDep, tenant: str | None = Query(default=None)):
     require_role(principal, "publisher", "security")
-    return {"teams": store.list_teams(catalog_tenant(principal, tenant))}
+    return service.effective_teams(catalog_tenant(principal, tenant))
 
 
 @router.put("/v1/policies/{name}")
