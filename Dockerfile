@@ -15,9 +15,10 @@ COPY sql ./sql
 COPY catalogs ./catalogs
 
 # İstemci sözleşmesi kardeş pakette; imaj onu pinlenmiş ref'ten çeker (git gerekmez).
-ARG SDK_REF=main
+# SDK tag or commit; immutable by default so rebuilding a release image is reproducible.
+ARG SDK_REF=refs/tags/v0.2.0
 RUN python -c "import io, tarfile, urllib.request; \
-url = 'https://codeload.github.com/ilkerhalil/agent-registry-sdk/tar.gz/refs/heads/' + '${SDK_REF}'; \
+url = 'https://codeload.github.com/ilkerhalil/agent-registry-sdk/tar.gz/' + '${SDK_REF}'; \
 tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url).read())).extractall('/tmp/sdk')" \
  && mv /tmp/sdk/agent-registry-sdk-* /agent-registry-sdk
 

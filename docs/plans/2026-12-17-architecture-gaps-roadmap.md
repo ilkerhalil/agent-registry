@@ -300,7 +300,7 @@ gate'te kanıtlı.
 
 ---
 
-## Uygulama durumu (18 Aralık 2026, 0.9.0)
+## Uygulama durumu (18 Aralık 2026, 0.10.1)
 
 - **Faz 1 — bitti.** 1.1–1.4 uygulandı: katalog üst verisi (`025_capability_metadata.sql`),
   `allowed_callers`/`pilot_groups` + on üçüncü `callers` kontrolü, ihraç edilen Cedar/Rego
@@ -323,5 +323,13 @@ gate'te kanıtlı.
   (`src/agent_registry/archive.py`, 21 test). 4.2: TS paketi derleniyor ve 13 testi yerelde
   geçiyor, `.github/workflows/publish-npm.yml` eklendi; `npm whoami` hâlâ `ENEEDAUTH` — npm
   hesabındaki org + granular token (veya `NPM_TOKEN` sırrı) kullanıcıda.
-- Ölçülen: sunucu **704 geçti / 5 atlandı**, dört paket **839 test**, migration **27**, gate **13
-  kontrol**, sürüm **0.10.0**, SDK **0.2.0**.
+- **0.10.1 kapanışı.** Sürüm **0.10.1**, SDK **0.2.0**, runner **0.1.4**, evalkit **0.1.2** — dördü
+  PyPI'da; runner/evalkit pinleri `docket-sdk>=0.2.0,<0.3` yapıldı (pinsiz dörtlü kurulum en güncel
+  sürümlere çözülüyor). UI unfreeze iki kişili akışa uyduruldu (ilk basış talep açar, farklı güvenlik
+  anahtarı onaylar), katalog okuma uçları kapının gördüğü birleşimi `source` ile döndürüyor,
+  imaj GHCR'ye etiketle yayımlanıyor (`publish-image.yml`, SDK `refs/tags/v0.2.0`).
+- **Açık kalan tek iş 4.2 npm yayını** (kullanıcı hesabındaki org + granular token / trusted
+  publisher). 3.2 banka IdP'sinin RFC 8693 cevabını bekliyor — kod bu reponun işi değil.
+- Ölçülen: sunucu **708 geçti / 6 atlandı** (714; skip yalnız cosign/OTel ikilileri bu makinede yok —
+  CI `test` ve `otel` işlerinde kurulup koşuyor), dört paket **843 test**, migration **27**, gate
+  **13 kontrol**, sürüm **0.10.1**, SDK **0.2.0**.

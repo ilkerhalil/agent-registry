@@ -15,6 +15,11 @@ ingress ──► docket serve (1..N, stateless) ──► Postgres 16 (single w
 The service is stateless: no local disk state, no in-process cache worth losing. Scaling it is
 replicas; scaling the database is not covered here, because the audit ledger assumes one writer.
 
+The image is published to GHCR on every version tag (`publish-image.yml`):
+`ghcr.io/ilkerhalil/agent-registry:<version>` and `:latest`. `Dockerfile` pins the SDK to
+`refs/tags/v0.2.0` by default, so rebuilding the same tag yields the same client code; pass
+`--build-arg SDK_REF=...` to test another SDK ref.
+
 ## Migrations
 
 `docket init-db` applies every file in `sql/` in name order and records the sha256 of each in the
