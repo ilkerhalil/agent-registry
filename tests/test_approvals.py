@@ -254,3 +254,16 @@ def test_a_cloud_change_needs_security_and_compliance(client, security_client, c
     second = security_client.post(f"/v1/promotions/{promotion_id}/approve")
     assert second.status_code == 200, second.text
     assert second.json()["state"] == "active"
+
+
+def test_the_first_version_always_needs_approval_even_when_content_is_skippable(
+    two_approvals, client, security_client
+):
+    _skip_content(security_client)
+    _validated(client)
+
+    response = client.post(f"{BASE}/versions/2.3.1:promote", json={"env": "prod"})
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "pending"
+    assert response.json()["change_class"] == "initial"

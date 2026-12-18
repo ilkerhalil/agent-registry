@@ -1,8 +1,15 @@
 """Acil durdurma: dondurulmuş ajan çözümlenmez, koşan ajan imleçten görür."""
 
-from agent_registry import store
+import json
 
-from .conftest import EVAL, MANIFEST, RUNTIME, SECURITY
+import pytest
+from fastapi.testclient import TestClient
+
+from agent_registry import store
+from agent_registry.api import app
+from agent_registry.config import get_settings
+
+from .conftest import API_KEYS, EVAL, MANIFEST, RUNTIME, SECURITY
 from .test_catalogs import _seed_catalogs
 
 BASE = "/v1/agents/denizbank/claim-triage"
@@ -269,3 +276,25 @@ def test_an_unfreeze_request_belongs_to_one_agent(client):
         headers=SECURITY,
     )
     assert other.status_code == 404
+
+
+@pytest.fixture
+def other_tenant_client(monkeypatch):
+    keys = {
+        **API_KEYS,
+        "pub-acme": {"actor": "acme-bot", "roles": ["publisher"], "tenants": ["acme"]},
+    }
+    monkeypatch.setenv("REGISTRY_API_KEYS", json.dumps(keys))
+    get_settings.cache_clear()
+    yield TestClient(app, headers={"Authorization": "Bearer pub-acme"})
+    get_settings.cache_clear()
+
+
+def test_a_publisher_from_another_tenant_cannot_freeze(client, other_tenant_client):
+    _promoted(client)
+
+    denied = other_tenant_client.post(f"{BASE}:freeze", json={"reason": "not my tenant"})
+
+    assert denied.status_code == 403
+    assert denied.json()["error"] == "forbidden_tenant"
+    assert client.get(f"{BASE}/resolve").status_code == 200
