@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 
 from agent_registry.gate import gate_passed, load_catalogs, run_gate
@@ -11,7 +12,7 @@ def test_full_pass():
     checks = run_gate(MANIFEST, EVAL, CATALOGS, conflicts=[])
     failed = [c for c in checks if not c.passed]
     assert not failed, failed
-    assert len(checks) == 12
+    assert len(checks) == 13
 
 
 def test_unknown_tool_fails():
@@ -60,4 +61,70 @@ def test_unverifiable_conflict_check_fails_closed():
 
     assert not conflict.passed
     assert "db down" in conflict.detail
-    assert len(checks) == 12
+    assert len(checks) == 13
+
+
+def test_allowed_callers_must_be_registered():
+    checks = run_gate(
+        dict(MANIFEST, allowed_callers=["claim-workflow", "ghost-system"]),
+        EVAL,
+        CATALOGS,
+        conflicts=[],
+    )
+    callers = next(c for c in checks if c.name == "callers")
+    assert not callers.passed
+    assert "ghost-system" in callers.detail
+
+
+def test_registered_allowed_callers_pass():
+    checks = run_gate(
+        dict(MANIFEST, allowed_callers=["claim-workflow"]), EVAL, CATALOGS, conflicts=[]
+    )
+    callers = next(c for c in checks if c.name == "callers")
+    assert callers.passed
+    assert "1 callers registered" in callers.detail
+
+
+def test_without_allowed_callers_the_gate_says_so_instead_of_claiming_a_restriction():
+    checks = run_gate(MANIFEST, EVAL, CATALOGS, conflicts=[])
+    callers = next(c for c in checks if c.name == "callers")
+    assert callers.passed
+    assert callers.detail == "no allowed_callers declared"
+
+
+def _models_check(manifest, catalogs=None):
+    checks = run_gate(manifest, EVAL, catalogs or CATALOGS, conflicts=[])
+    return next(c for c in checks if c.name == "models")
+
+
+def test_a_rolling_model_is_refused():
+    catalogs = copy.deepcopy(CATALOGS)
+    for model in catalogs["models"]["models"]:
+        if model["name"] == "small-classifier":
+            model["rolling"] = True
+    check = _models_check(MANIFEST, catalogs)
+    assert not check.passed
+    assert "rolling model" in check.detail
+
+
+def test_a_model_without_a_pinned_version_is_refused():
+    catalogs = copy.deepcopy(CATALOGS)
+    for model in catalogs["models"]["models"]:
+        if model["name"] == "small-classifier":
+            model.pop("version")
+    check = _models_check(MANIFEST, catalogs)
+    assert not check.passed
+    assert "pinned" in check.detail
+
+
+def test_a_cloud_model_needs_cloud_allowed():
+    manifest = {k: v for k, v in MANIFEST.items() if k != "cloud_allowed"}
+    check = _models_check(manifest)
+    assert not check.passed
+    assert "cloud model without cloud_allowed" in check.detail
+
+
+def test_a_cloud_model_with_permission_passes():
+    check = _models_check(MANIFEST)
+    assert check.passed
+    assert check.detail == "all models registered and pinned"

@@ -24,7 +24,7 @@
     "/readyz": {
       "get": {
         "summary": "Readyz",
-        "description": "Readiness: veritaban\u0131 eri\u015filebilir mi? Probe'lar i\u00e7in auth'suz.",
+        "description": "Readiness: veritabanı erişilebilir mi? Probe'lar için auth'suz.",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {
@@ -785,7 +785,7 @@
     "/v1/agents/{tenant}/{name}/deployments/{env}/{region}:drain": {
       "post": {
         "summary": "Drain Deployment",
-        "description": "B\u00f6lgeyi trafikten \u00e7\u0131kar\u0131r: resolve o b\u00f6lgeyi atlar, zincirdeki s\u0131radakine d\u00fc\u015fer.",
+        "description": "Bölgeyi trafikten çıkarır: resolve o bölgeyi atlar, zincirdeki sıradakine düşer.",
         "operationId": "drain_deployment_v1_agents__tenant___name__deployments__env___region__drain_post",
         "parameters": [
           {
@@ -1043,6 +1043,7 @@
     "/v1/promotions/{promotion_id}/approve": {
       "post": {
         "summary": "Approve Promotion",
+        "description": "Onay ucu rol etiketli onaya açıktır: güvenlik ve uyum rolleri de onaylayabilir.",
         "operationId": "approve_promotion_v1_promotions__promotion_id__approve_post",
         "parameters": [
           {
@@ -2013,7 +2014,7 @@
     "/v1/keys": {
       "get": {
         "summary": "Keys",
-        "description": "Grant public key'leri (JWKS); ara\u00e7lar imzalama s\u0131rr\u0131 ta\u015f\u0131madan do\u011frular.",
+        "description": "Grant public key'leri (JWKS); araçlar imzalama sırrı taşımadan doğrular.",
         "operationId": "keys_v1_keys_get",
         "parameters": [
           {
@@ -2106,7 +2107,7 @@
     "/v1/grants/verify": {
       "post": {
         "summary": "Verify Grant Endpoint",
-        "description": "Ara\u00e7lar imzalama anahtar\u0131n\u0131 ta\u015f\u0131madan grant'\u0131 registry'ye do\u011frulatabilir.",
+        "description": "Araçlar imzalama anahtarını taşımadan grant'ı registry'ye doğrulatabilir.",
         "operationId": "verify_grant_endpoint_v1_grants_verify_post",
         "parameters": [
           {
@@ -2336,7 +2337,7 @@
     "/v1/catalogs/tools/{name}/observations": {
       "post": {
         "summary": "Record Tool Observation",
-        "description": "Runtime, sunucudan okudu\u011fu \u015fema hash'ini bildirir; onaydan ayr\u0131ksa drift yaz\u0131l\u0131r.",
+        "description": "Runtime, sunucudan okuduğu şema hash'ini bildirir; onaydan ayrıksa drift yazılır.",
         "operationId": "record_tool_observation_v1_catalogs_tools__name__observations_post",
         "parameters": [
           {
@@ -2591,7 +2592,7 @@
     "/v1/catalogs/tools/{name}/approval": {
       "delete": {
         "summary": "Revoke Tool Approval",
-        "description": "\u015eema onay\u0131n\u0131 geri al\u0131r: onaylanmam\u0131\u015f ara\u00e7la ajan \u00e7al\u0131\u015ft\u0131r\u0131lamaz.",
+        "description": "Şema onayını geri alır: onaylanmamış araçla ajan çalıştırılamaz.",
         "operationId": "revoke_tool_approval_v1_catalogs_tools__name__approval_delete",
         "parameters": [
           {
@@ -3757,7 +3758,7 @@
     "/v1/catalogs/{kind}/{name}/impact": {
       "get": {
         "summary": "Catalog Impact",
-        "description": "Etki analizi: bu ara\u00e7/model aktif s\u00fcr\u00fcmlerde nerede kullan\u0131l\u0131yor?",
+        "description": "Etki analizi: bu araç/model aktif sürümlerde nerede kullanılıyor?",
         "operationId": "catalog_impact_v1_catalogs__kind___name__impact_get",
         "parameters": [
           {
@@ -3884,7 +3885,7 @@
     "/v1/catalogs/servers/{name}": {
       "put": {
         "summary": "Upsert Mcp Server",
-        "description": "MCP sunucusunu kaydeder: ta\u015f\u0131ma, u\u00e7 ve parmak izi denetim iziyle birlikte.",
+        "description": "MCP sunucusunu kaydeder: taşıma, uç ve parmak izi denetim iziyle birlikte.",
         "operationId": "upsert_mcp_server_v1_catalogs_servers__name__put",
         "parameters": [
           {
@@ -4350,7 +4351,7 @@
     "/v1/catalogs/skills/{name}": {
       "put": {
         "summary": "Upsert Skill",
-        "description": "Beceriyi kaydeder: sahip, a\u00e7\u0131klama ve istedi\u011fi kapsamlar denetim iziyle birlikte.",
+        "description": "Beceriyi kaydeder: sahip, açıklama ve istediği kapsamlar denetim iziyle birlikte.",
         "operationId": "upsert_skill_v1_catalogs_skills__name__put",
         "parameters": [
           {
@@ -4816,7 +4817,7 @@
     "/v1/agents/{tenant}/{name}/versions/{semver}/policy": {
       "get": {
         "summary": "Export Version Policy",
-        "description": "Manifestin verdi\u011fi yetkiyi Cedar/Rego olarak verir \u2014 gateway'lerde ayn\u0131 karar uygulanabilsin.\n\nYan\u0131t deterministik: `policy_hash`, metnin kendisinden t\u00fcretilir ve CI'da \u00e7ivilenebilir.\nS\u00fcr\u00fcm y\u00fcr\u00fcrl\u00fckte de\u011filse politika her \u015feyi reddeder (`forbid (principal, action, resource)`),\nb\u00f6ylece \"eski s\u00fcr\u00fcm\u00fcn politikas\u0131 h\u00e2l\u00e2 ge\u00e7erli\" kazas\u0131 olmaz.",
+        "description": "Manifestin verdiği yetkiyi Cedar/Rego olarak verir — gateway'lerde aynı karar uygulanabilsin.\n\nYanıt deterministik: `policy_hash`, metnin kendisinden türetilir ve CI'da çivilenebilir.\nSürüm yürürlükte değilse politika her şeyi reddeder (`forbid (principal, action, resource)`),\nböylece \"eski sürümün politikası hâlâ geçerli\" kazası olmaz.",
         "operationId": "export_version_policy_v1_agents__tenant___name__versions__semver__policy_get",
         "parameters": [
           {
@@ -4919,6 +4920,17 @@
             }
           },
           {
+            "name": "batch_limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1000,
+              "title": "Batch Limit"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,
@@ -5008,7 +5020,7 @@
     "/v1/agents/{tenant}/{name}/versions/{semver}/agent-manifest": {
       "get": {
         "summary": "Export Version Agent Manifest",
-        "description": "Onaylanm\u0131\u015f s\u00fcr\u00fcm\u00fc Agent Manifest v0.2 (COSE_Sign1) olarak imzalar.\n\n`Accept: application/cose` ile imzal\u0131 zarf, aksi h\u00e2lde base64 + \u00e7\u00f6z\u00fclm\u00fc\u015f belge d\u00f6ner.\nS\u00fcr\u00fcm y\u00fcr\u00fcrl\u00fckte de\u011filse 409: imzal\u0131 bir belge, grant'\u0131 \u00f6ld\u00fckten sonra da \"ge\u00e7erli\" diye okunur.",
+        "description": "Onaylanmış sürümü Agent Manifest v0.2 (COSE_Sign1) olarak imzalar.\n\n`Accept: application/cose` ile imzalı zarf, aksi hâlde base64 + çözülmüş belge döner.\nSürüm yürürlükte değilse 409: imzalı bir belge, grant'ı öldükten sonra da \"geçerli\" diye okunur.",
         "operationId": "export_version_agent_manifest_v1_agents__tenant___name__versions__semver__agent_manifest_get",
         "parameters": [
           {
@@ -5154,7 +5166,7 @@
     "/metrics": {
       "get": {
         "summary": "Metrics",
-        "description": "Prometheus metin bi\u00e7imi. Toplamlar kirac\u0131 kapsaml\u0131d\u0131r (security rol\u00fc).",
+        "description": "Prometheus metin biçimi. Toplamlar kiracı kapsamlıdır (security rolü).",
         "operationId": "metrics_metrics_get",
         "parameters": [
           {
@@ -5247,7 +5259,7 @@
     "/v1/export/audit": {
       "get": {
         "summary": "Export Audit",
-        "description": "Uyum d\u0131\u015fa aktar\u0131m\u0131: JSONL; kay\u0131tlar silinmez.",
+        "description": "Uyum dışa aktarımı: JSONL; kayıtlar silinmez.",
         "operationId": "export_audit_v1_export_audit_get",
         "parameters": [
           {
@@ -5605,7 +5617,7 @@
     "/v1/transparency/root": {
       "get": {
         "summary": "Transparency Root",
-        "description": "Denetim izinin Merkle k\u00f6k\u00fc, registry anahtar\u0131yla imzal\u0131 (security rol\u00fc).",
+        "description": "Denetim izinin Merkle kökü, registry anahtarıyla imzalı (security rolü).",
         "operationId": "transparency_root_v1_transparency_root_get",
         "parameters": [
           {
@@ -5698,7 +5710,7 @@
     "/v1/transparency/proof": {
       "get": {
         "summary": "Transparency Proof",
-        "description": "Bir audit sat\u0131r\u0131n\u0131n a\u011faca dahil oldu\u011funu kan\u0131tlar (security rol\u00fc).",
+        "description": "Bir audit satırının ağaca dahil olduğunu kanıtlar (security rolü).",
         "operationId": "transparency_proof_v1_transparency_proof_get",
         "parameters": [
           {
@@ -5801,7 +5813,7 @@
     "/v1/transparency/consistency": {
       "get": {
         "summary": "Transparency Consistency",
-        "description": "`from_size` k\u00f6k\u00fcn\u00fcn bug\u00fcnk\u00fc k\u00f6k\u00fcn \u00f6n eki oldu\u011funu kan\u0131tlar (security rol\u00fc).",
+        "description": "`from_size` kökünün bugünkü kökün ön eki olduğunu kanıtlar (security rolü).",
         "operationId": "transparency_consistency_v1_transparency_consistency_get",
         "parameters": [
           {
@@ -6128,7 +6140,7 @@
           "inspect"
         ],
         "summary": "Get Agent",
-        "description": "Tek \u00e7a\u011fr\u0131da ajan\u0131n \u00f6zeti: aktif s\u00fcr\u00fcm, kapsamlar, saya\u00e7lar, dondurma durumu.",
+        "description": "Tek çağrıda ajanın özeti: aktif sürüm, kapsamlar, sayaçlar, dondurma durumu.",
         "operationId": "get_agent_v1_agents__tenant___name__get",
         "parameters": [
           {
@@ -6477,7 +6489,7 @@
     "/v1/agents/{tenant}/{name}:freeze": {
       "post": {
         "summary": "Freeze",
-        "description": "Dondurulmu\u015f ajan \u00e7\u00f6z\u00fcmlenmez (423); ko\u015fan ajanlar imle\u00e7ten g\u00f6r\u00fcr.",
+        "description": "Dondurulmuş ajan çözümlenmez (423); koşan ajanlar imleçten görür.\n\nTetikleyenler: güvenlik (SOC / nöbet) **ve** ajanın sahibi ekip (kiracısının `publisher`\nanahtarı). Kiracı geneli dondurma aşağıda, yalnız güvenlikte.",
         "operationId": "freeze_v1_agents__tenant___name__freeze_post",
         "parameters": [
           {
@@ -6595,9 +6607,137 @@
         }
       }
     },
+    "/v1/agents/{tenant}/{name}:request-unfreeze": {
+      "post": {
+        "summary": "Request Unfreeze",
+        "description": "Sahip ekibin çözme talebi; kendisi çözmez, güvenlik onaylar.",
+        "operationId": "request_unfreeze_v1_agents__tenant___name__request_unfreeze_post",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-client-cert-subject",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Subject"
+            }
+          },
+          {
+            "name": "x-client-cert-roles",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Roles"
+            }
+          },
+          {
+            "name": "x-client-cert-tenants",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Cert-Tenants"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/agents/{tenant}/{name}:unfreeze": {
       "post": {
         "summary": "Unfreeze",
+        "description": "Çözmeyi güvenlik onaylar; `request_id` olmadan tek aktör çözemez (409).",
         "operationId": "unfreeze_v1_agents__tenant___name__unfreeze_post",
         "parameters": [
           {
@@ -6616,6 +6756,23 @@
             "schema": {
               "type": "string",
               "title": "Name"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Id"
             }
           },
           {
@@ -6708,7 +6865,7 @@
     "/v1/tenants/{tenant}:freeze": {
       "post": {
         "summary": "Freeze Tenant",
-        "description": "Kirac\u0131 geneli acil durdurma: tek olay, b\u00fct\u00fcn ajanlar 423 al\u0131r.",
+        "description": "Kiracı geneli acil durdurma: tek olay, bütün ajanlar 423 alır.",
         "operationId": "freeze_tenant_v1_tenants__tenant__freeze_post",
         "parameters": [
           {
@@ -6921,7 +7078,7 @@
     "/v1/revocations": {
       "get": {
         "summary": "Revocations",
-        "description": "`since` imlecinden sonraki dondurma/\u00e7\u00f6zme olaylar\u0131 (ko\u015fan ajanlar bunu \u00e7eker).",
+        "description": "`since` imlecinden sonraki dondurma/çözme olayları (koşan ajanlar bunu çeker).",
         "operationId": "revocations_v1_revocations_get",
         "parameters": [
           {
@@ -7145,7 +7302,7 @@
     "/v1/spend": {
       "get": {
         "summary": "Spend",
-        "description": "Ko\u015fu kay\u0131tlar\u0131ndaki maliyetten t\u00fcretilen harcama: kirac\u0131, ajan, model.",
+        "description": "Koşu kayıtlarındaki maliyetten türetilen harcama: kiracı, ajan, model.",
         "operationId": "spend_v1_spend_get",
         "parameters": [
           {
@@ -7399,6 +7556,45 @@
             ],
             "title": "Human Gate"
           },
+          "allowed_callers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Callers"
+          },
+          "pilot_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pilot Groups"
+          },
+          "cloud_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Allowed"
+          },
           "sla": {
             "$ref": "#/components/schemas/SLASpec"
           },
@@ -7426,7 +7622,7 @@
           "sla"
         ],
         "title": "AgentManifest",
-        "description": "Bir ajan s\u00fcr\u00fcm\u00fcn\u00fcn s\u00f6zle\u015fmesi. De\u011fi\u015fmez: yeni s\u00fcr\u00fcm = yeni manifest."
+        "description": "Bir ajan sürümünün sözleşmesi. Değişmez: yeni sürüm = yeni manifest."
       },
       "AttestIn": {
         "properties": {
@@ -7621,6 +7817,35 @@
             "type": "string",
             "title": "Note",
             "default": ""
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "rolling": {
+            "type": "boolean",
+            "title": "Rolling",
+            "default": false
           }
         },
         "type": "object",
@@ -7749,7 +7974,7 @@
           "owner"
         ],
         "title": "SkillIn",
-        "description": "Beceri onay\u0131: sahip, a\u00e7\u0131klama ve istedi\u011fi kapsamlar.\n\n`required_scopes` bo\u015f olabilir (salt-okuma bir istem); ama sahip zorunlu \u2014 sahipsiz bir\nyetenek, kimsenin g\u00fcncellemedi\u011fi bir istem demektir."
+        "description": "Beceri onayı: sahip, açıklama ve istediği kapsamlar.\n\n`required_scopes` boş olabilir (salt-okuma bir istem); ama sahip zorunlu — sahipsiz bir\nyetenek, kimsenin güncellemediği bir istem demektir."
       },
       "TeamIn": {
         "properties": {
@@ -7820,6 +8045,62 @@
               }
             ],
             "title": "Server"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "read",
+                  "write",
+                  "egress"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "data_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "internal",
+                  "confidential",
+                  "pii"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Class"
+          },
+          "production": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "type": "object",
@@ -7863,7 +8144,7 @@
           "schema_hash"
         ],
         "title": "ToolObservationIn",
-        "description": "Runtime'\u0131n g\u00f6rd\u00fc\u011f\u00fc \u015fema: hash + sunucu kimli\u011fi. `schema_hash` zorunlu."
+        "description": "Runtime'ın gördüğü şema: hash + sunucu kimliği. `schema_hash` zorunlu."
       },
       "ValidationError": {
         "properties": {

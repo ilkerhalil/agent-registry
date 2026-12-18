@@ -4,6 +4,60 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.8.0
+
+Closes the first phase of the gap roadmap against the target architecture
+(`docs/plans/2026-12-17-architecture-gaps-roadmap.md`): the gate and the exported policy now know
+what a tool *does*, not only its name.
+
+- **Tool capability metadata.** `tool_catalog` gains `kind` (`read`/`write`/`egress`), `data_class`
+  (`public`/`internal`/`confidential`/`pii`), `production` and `version` (migration
+  `025_capability_metadata.sql`); `PUT /v1/catalogs/tools/{name}` accepts them, omitting a field
+  keeps the recorded value, an unknown value is `422`. An unknown `kind` is never treated as
+  `write`; an unknown `production` counts as production inside a sandbox.
+- **`allowed_callers` and `pilot_groups` on the manifest** (SDK). Both optional, both absent from
+  the canonical JSON unless written — existing manifest hashes do not move; an empty list is
+  rejected instead of silently meaning "nobody". A thirteenth gate check (`callers`) fails a
+  manifest that names a caller missing from `catalogs/callers.yaml`; without the field it passes
+  with the detail `no allowed_callers declared` so a pass is not read as a restriction.
+- **The exported policy carries six of the seven rules.** Rules 2 (level-2 write approval), 3
+  (tainted run, write/egress approval), 4 (more than `batch_limit` records → approval) and 7 (pilot
+  group) join rule 1 (the tool list) and rule 5 (sandbox never gets a production tool) in both the
+  Cedar and the Rego text. "Approval" is `context.approval_ids` containing the tool; the gateway
+  fills `context.tainted`, `context.batch_records`, `context.pilot_group`, `context.approval_ids`
+  per the contract in `docs/policy-export.md`. `batch_limit` is a query parameter (default 1000)
+  and is written into the text. `target=agentcore` still carries only rules 1 and 5 — that language
+  has no `when` clause.
+- **Model pinning and cloud egress are gate checks.** A model in `model_policy` must be in the
+  catalogue with `version` **and** `released_at`; a `rolling: true` entry is refused; a `provider:
+  cloud` model needs `cloud_allowed: true` on the manifest. `PUT /v1/catalogs/models/{name}` takes
+  `version`, `released_at`, `rolling`. Existing catalogues need the two fields before their next
+  promotion — add them in YAML or through the endpoint.
+- **Freezing is shared, unfreezing is not.** The owner team's `publisher` key can freeze its own
+  agent (`:freeze`); lifting a freeze takes two people: `:request-unfreeze` opens a request, a
+  `security` approver confirms with `:unfreeze?request_id=…` (`409 second_approver_required`
+  without one, `409 self_approval` for the requester, `409 unfreeze_request_expired` past the TTL,
+  `UNFREEZE_REQUEST_TTL_MINUTES`). Tenant-wide freeze stays security-only. CLI:
+  `docket unfreeze <agent> --request`, then `--request-id N`. `/ui` opens the request and asks the
+  operator to confirm it as the security approver.
+- **Approval follows the kind of change.** A promotion is classified by diffing the candidate
+  manifest with the active one: `tools`, `skills`, `data_scopes`, `model_policy`, `owner`,
+  `tenant`, `human_gate`, `allowed_callers`, `pilot_groups`, `cloud_allowed` changing is an
+  *authority* change; only `purpose`, `evals`, `sla`, `retirement`, `version` moving is a *content*
+  change. Default is unchanged — approval is required every time; a policy that explicitly sets
+  `approvals_on_content_change: false` (and no policy setting `true`) lets a content-only change
+  through with an `approval_skipped: content_only` audit record. The promote response and audit
+  carry `change_class`.
+- **Approvals can be tagged with roles.** `required_approver_roles` maps a changed field to the
+  roles the approvers must hold (`{"cloud_allowed": ["security", "compliance"]}`). The approve
+  endpoint accepts `publisher`, `security` and `compliance` keys; the approver's roles are stored
+  with the approval (`promotion_approval.approver_roles`); a promotion stays pending with
+  `missing_roles` until both the count and the roles are satisfied. Role requirements and the
+  change diff are computed when the approval is applied, like the approval count.
+- **Twelve new semantic tests prove the text runs.** `tests/test_policy_semantics.py` executes
+  every rule's allow / deny / approve case in both `opa eval` and `cedar authorize`; the gate
+  benchmark still measures 0.070 ms with the extra check.
+
 ## 0.7.2
 
 - **The transparency root is O(log n) per request instead of O(n).** `/v1/transparency/root`,

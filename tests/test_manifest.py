@@ -44,3 +44,28 @@ def test_canonical_json_is_deterministic_and_compact():
     )
     assert body == expected
     assert ", " not in body and '": ' not in body
+
+
+def test_allowed_callers_and_pilot_groups_are_optional_and_absent_from_the_hash():
+    plain = AgentManifest.model_validate(MANIFEST)
+    with_callers = AgentManifest.model_validate(
+        dict(MANIFEST, allowed_callers=["claim-workflow"], pilot_groups=["pilot-a"])
+    )
+
+    assert with_callers.allowed_callers == ["claim-workflow"]
+    assert "allowed_callers" in with_callers.canonical_json()
+    assert "allowed_callers" not in plain.canonical_json()
+    assert "pilot_groups" not in plain.canonical_json()
+    # Alanları hiç yazmamış eski sürümlerin hash'i değişmez: yukarıdaki kanonik metinde yoklar.
+
+
+@pytest.mark.parametrize("field", ["allowed_callers", "pilot_groups"])
+def test_an_empty_caller_or_pilot_list_is_rejected(field):
+    with pytest.raises(ValidationError):
+        AgentManifest.model_validate(dict(MANIFEST, **{field: []}))
+
+
+@pytest.mark.parametrize("field", ["allowed_callers", "pilot_groups"])
+def test_duplicate_callers_are_rejected(field):
+    with pytest.raises(ValidationError):
+        AgentManifest.model_validate(dict(MANIFEST, **{field: ["a", "a"]}))

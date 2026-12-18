@@ -151,5 +151,11 @@ def test_skills_survive_the_database_path_too():
 def test_the_check_count_does_not_depend_on_the_manifest(declared):
     checks = run_gate(_manifest(skills=declared), _evals(), CATALOGS, conflicts=[])
 
-    assert [c.name for c in checks][-4:] == ["skills", "skill_scopes", "models", "scope_conflict"]
-    assert len(checks) == 12
+    assert [c.name for c in checks][-5:] == [
+        "skills",
+        "skill_scopes",
+        "models",
+        "callers",
+        "scope_conflict",
+    ]
+    assert len(checks) == 13

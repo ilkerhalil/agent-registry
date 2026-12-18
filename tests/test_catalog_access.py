@@ -21,8 +21,14 @@ def _seed_and_promote(client):
         ("branch_assign", "hasar-operasyon"),
     ):
         client.put(f"/v1/catalogs/tools/{tool}", json={"owner": owner})
-    client.put("/v1/catalogs/models/small-classifier", json={"provider": "internal"})
-    client.put("/v1/catalogs/models/large-reasoner", json={"provider": "cloud"})
+    client.put(
+        "/v1/catalogs/models/small-classifier",
+        json={"provider": "internal", "version": "1.4.0", "released_at": "2026-06-01"},
+    )
+    client.put(
+        "/v1/catalogs/models/large-reasoner",
+        json={"provider": "cloud", "version": "2026-11", "released_at": "2026-11-10"},
+    )
 
     client.post(
         "/v1/agents",

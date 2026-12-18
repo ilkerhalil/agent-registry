@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-Role = Literal["runtime", "publisher", "security"]
+Role = Literal["runtime", "publisher", "security", "compliance"]
 
 
 class ApiKey(BaseModel):
@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 0
     # Webhook teslimatı link-local (bulut metadata) hedeflere ve HTTP yönlendirmesine kapalı.
     webhook_allow_link_local: bool = False
+    # Çözme talebi: sahip ekip başlatır, güvenlik bu süre içinde onaylar.
+    unfreeze_request_ttl_minutes: int = 60
     # Agent Manifest v0.2 ihracı: Ed25519 tohum dosyası ve SPIFFE güven alanı.
     # Anahtar yoksa ihraç ucu 503 döner — kendi kendine anahtar üretmek, imzayı anlamsız kılar.
     # Belgelenen ad `AGENT_MANIFEST_KEY`; alan adı farklı olduğu için alias şart, yoksa

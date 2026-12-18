@@ -26,12 +26,16 @@ def _seed_catalogs(client):
         assert client.put(f"/v1/catalogs/tools/{tool}", json={"owner": owner}).status_code == 200
     assert (
         client.put(
-            "/v1/catalogs/models/small-classifier", json={"provider": "internal"}
+            "/v1/catalogs/models/small-classifier",
+            json={"provider": "internal", "version": "1.4.0", "released_at": "2026-06-01"},
         ).status_code
         == 200
     )
     assert (
-        client.put("/v1/catalogs/models/large-reasoner", json={"provider": "cloud"}).status_code
+        client.put(
+            "/v1/catalogs/models/large-reasoner",
+            json={"provider": "cloud", "version": "2026-11", "released_at": "2026-11-10"},
+        ).status_code
         == 200
     )
 

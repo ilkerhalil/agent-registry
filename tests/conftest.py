@@ -65,6 +65,7 @@ MANIFEST = {
         "must_pass": ["regression-core"],
     },
     "human_gate": "tutar > 50.000 TL ise onay",
+    "cloud_allowed": True,
     "sla": {"availability": 99.5, "fallback": "insan kuyruğu"},
 }
 
@@ -123,7 +124,8 @@ def _clean():
         conn.execute("SET LOCAL registry.maintenance = 'on'")
         conn.execute(
             "TRUNCATE revocation_event, decision, webhook_delivery, webhook, transparency_node, "
-            "runtime_attestation, audit_event, promotion_approval, dependency, promotion, "
+            "runtime_attestation, audit_event, promotion_approval, unfreeze_request, "
+            "dependency, promotion, "
             "deployment, agent_version, agent, tool_observation, mcp_server, "
             "skill_catalog, tool_catalog, model_catalog, team_catalog, policy "
             "RESTART IDENTITY CASCADE"

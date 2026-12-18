@@ -49,7 +49,7 @@ Each contract has a test that fails if the enforcement is removed, and each was 
 specific failure: [what it took to make them hold](docs/building-it.md).
 
 ```
-   manifest.yaml ──► CI gate (12 checks) ──► registry ──► promote (gate re-runs server-side)
+   manifest.yaml ──► CI gate (13 checks) ──► registry ──► promote (gate re-runs server-side)
    in your repo                             │  immutable versions, deployments, audit
                                             │
    agent process ◄── verified manifest ◄── resolve ◄── signed response
@@ -87,7 +87,7 @@ sits in every agent's start-up path.
 
 What that costs in wall-clock time, measured on one worker with the database on the same host: a
 resolve holds **p95 under 100 ms up to ~75 requests/second** (27 ms median at one concurrent caller),
-the twelve gate checks take **0.070 ms**, and the transparency root is **5.5 ms at 20,000 leaves**
+the thirteen gate checks take **0.070 ms**, and the transparency root is **5.5 ms at 20,000 leaves**
 (median, in-process) — constant in the ledger size, because the Merkle subtrees are stored and a
 request only folds O(log n) nodes; the first request builds the tree once (2.5 s for 20,000 rows).
 The numbers, the machine and the three scripts that produce them:
@@ -195,8 +195,8 @@ pip install docket-evalkit    # produce the eval evidence the gate accepts
 pip install docket-server     # the control plane (docket init-db && docket serve)
 ```
 
-Verified from a clean virtualenv: `0.1.4` for the sdk, `0.1.3` for the runner, `0.1.1` for the evalkit,
-`0.7.2` for the server; the server install runs `init-db` (24 migrations), `doctor`, `import-mcp` and
+Verified from a clean virtualenv: `0.1.5` for the sdk, `0.1.3` for the runner, `0.1.1` for the evalkit,
+`0.8.0` for the server; the server install runs `init-db` (26 migrations), `doctor`, `import-mcp` and
 `serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
@@ -204,7 +204,7 @@ The GitHub repositories keep their original names (`agent-registry`, `agent-regi
 `agent-runner`, `evalkit`); the distribution names are `docket-*`. The CLI is `docket`
 (`agent-registry` stays as an alias).
 
-## The gate — 12 checks, twice
+## The gate — 13 checks, twice
 
 The same gate runs in your CI and again **server-side on promotion**. A client claiming "the gate
 passed" is not trusted, because CI is where the manifest came from.
@@ -222,7 +222,8 @@ passed" is not trusted, because CI is where the manifest came from.
 | 9 | Every declared skill is in the skill catalogue | a manifest calling a prompt nobody owns |
 | 10 | Every skill's `required_scopes` are covered by `data_scopes` | a skill that routes claims while the manifest declares read-only access |
 | 11 | Every model in `model_policy` is in the model catalogue | shadow models |
-| 12 | No scope conflict with the active version | two versions fighting over the same scope |
+| 12 | Every `allowed_callers` entry is in the caller catalogue (passes with "no allowed_callers declared" when the field is absent) | a manifest naming a system nobody has registered — the gateway would be guarding a name it has never heard of |
+| 13 | No scope conflict with the active version | two versions fighting over the same scope |
 
 Run it locally, exactly as CI does:
 
@@ -243,6 +244,7 @@ uv run docket gate --manifest examples/claim-triage.manifest.yaml \
 [PASS] skills           all skills registered
 [PASS] skill_scopes     2 skills within 3 declared scopes
 [PASS] models           all models registered
+[PASS] callers          no allowed_callers declared
 [PASS] scope_conflict   no conflict
 
 RESULT: PASS
@@ -303,7 +305,8 @@ RESULT: FAIL
 
 Rules: `require_human_gate_for_criticality`, `max_budget_usd_per_task`, `max_latency_p95_ms`,
 `deny_tools`, `allow_tools`, `deny_models`, `max_data_scopes`, `min_success_rate`,
-`require_attestation`, `required_approvals_for_criticality`.
+`require_attestation`, `required_approvals_for_criticality`,
+`approvals_on_content_change`, `required_approver_roles`.
 
 - **A typo cannot become a silent no-op.** `max_budget_usd_per_taskk` is refused at write time
   (`422 invalid_policy`, listing the known rules) and by the CI gate (exit 2), because a rule that
@@ -383,7 +386,11 @@ prompt injection in the wild
 - **New runs** stop immediately: `resolve` returns `423` (the credential is fine, the resource is
   locked), with the reason, who froze it and when. `docket freeze --tenant acme --reason "..."`
   is the same switch at tenant scope: one event, every agent in it answers `423 tenant_frozen`, and
-  `:unfreeze` at tenant scope never lifts an individual agent's freeze.
+  `:unfreeze` at tenant scope never lifts an individual agent's freeze. An agent freeze can also be
+  set by the owner team's `publisher` key; lifting one takes two people — the owner team calls
+  `:request-unfreeze`, a `security` approver confirms with `:unfreeze?request_id=…`, and the requester
+  cannot approve their own request (`409 self_approval`). A lone `:unfreeze` is `409
+  second_approver_required`.
 - **Running agents** poll `GET /v1/revocations?since=<cursor>` through the SDK and check the cached
   answer before **every** model call and every tool call. The bound is the cache TTL — 2 s by default
   — not the grant lifetime. Measured: `agent-runner/examples/e2e_freeze.py` froze a live run three
@@ -452,6 +459,19 @@ For an Identity Provider, set `OIDC_ISSUER`, `OIDC_AUDIENCE` and either `OIDC_JW
 mTLS-terminating proxy, `TRUST_CLIENT_CERT_HEADER=true` accepts
 `X-Client-Cert-Subject/Roles/Tenants` — the proxy must overwrite those headers.
 
+**Four-eyes, and by role when the change calls for it.** With `PROMOTION_REQUIRED_APPROVALS=2`
+every promotion stays pending until a second actor approves. The promote response and the audit
+record carry `change_class`: a candidate that only moves `purpose`, `evals`, `sla`, `retirement` or
+`version` is a *content* change; anything touching `tools`, `skills`, `data_scopes`,
+`model_policy`, `owner`, `tenant`, `human_gate`, `allowed_callers`, `pilot_groups` or
+`cloud_allowed` is an *authority* change. Approval is required every time by default; a policy with
+`approvals_on_content_change: false` (and no policy setting `true`) lets a content-only change
+through and records `approval_skipped: content_only`. `required_approver_roles` maps a changed
+field to the roles its approvers must hold (`{"cloud_allowed": ["security", "compliance"]}`):
+approvers may present `publisher`, `security` or `compliance` keys, their roles are stored on the
+approval, and until both the count and the roles are satisfied the promotion stays pending with
+`missing_roles` in the response.
+
 ### Endpoints
 
 ```
@@ -499,8 +519,9 @@ GET  /v1/policies?tenant=                      active policies
 GET  /v1/spend?tenant=&since=&until=           cost per agent and model (security/publisher)
 PUT  /v1/webhooks/{name}?tenant=               lifecycle webhook subscription (security)
 GET  /v1/webhooks?tenant=                      subscriptions (secrets never returned)
-POST /v1/agents/{tenant}/{name}:freeze         stop an agent (423 from then on)
-POST /v1/agents/{tenant}/{name}:unfreeze       lift it
+POST /v1/agents/{tenant}/{name}:freeze         stop an agent (423 from then on) — security or the owner team
+POST /v1/agents/{tenant}/{name}:request-unfreeze  the owner team asks; a security approver confirms
+POST /v1/agents/{tenant}/{name}:unfreeze?request_id=  lift it (two distinct actors)
 POST /v1/tenants/{tenant}:freeze               stop every agent in a tenant
 POST /v1/tenants/{tenant}:unfreeze             lift it (agent-level freezes survive)
 GET  /v1/revocations?since=                    freeze events after a cursor
@@ -532,9 +553,10 @@ nothing it cannot read with that key's roles.
 
 ![Agent detail: active version, scopes, versions, deployments, promotions](docs/screenshots/agent.png)
 
-Read-only by design, with one exception: **freeze and unfreeze**, because during an incident the switch
-belongs where the operator already is. That action needs a `security` key, and its reason is stored and
-audited like any other freeze. Every refusal — including an attempt from the wrong role — lands in the
+Read-only by design, with one exception: **freeze**, because during an incident the switch belongs
+where the operator already is. That action needs a `security` or `publisher` key, and its reason is
+stored and audited like any other freeze. Unfreezing from the page walks the two-step request: the
+button opens a request and asks the operator to confirm it as the security approver. Every refusal — including an attempt from the wrong role — lands in the
 Refusals screen with its `decision_id`, so "the button did nothing" has an answer.
 
 Roles, unchanged from the API: a `publisher` key reads agents, frozen state, refusals and spend; audit
@@ -744,7 +766,11 @@ GET /v1/agents/denizbank/claim-triage/versions/2.3.1/policy?format=cedar&env=pro
     "policy_hash": "sha256:…" }
 ```
 
-Cedar or Rego, deterministic, hash-pinnable in CI. If the version is not in force the export is
+Cedar or Rego, deterministic, hash-pinnable in CI. The text carries six of the target
+architecture's seven rules — the manifest's tool list, plus level-2 write approval, tainted-run
+approval, batch-size approval, the sandbox→production block and pilot groups — read from tool
+catalogue metadata (`kind`, `production`) and a documented `context` contract
+(`context.approval_ids`, `context.tainted`, `context.batch_records`, `context.pilot_group`). If the version is not in force the export is
 `forbid (principal, action, resource);` — a stale pipeline cannot keep granting yesterday's access.
 `&target=agentcore&gateway_arn=arn:aws:bedrock-agentcore:…` emits the same decision in the shape
 Amazon Bedrock AgentCore Policy accepts (`AgentCore::Action::"<Target>___<tool>"`). Wire the plain
@@ -824,7 +850,7 @@ This page is written to be checked, not believed:
 ## Tests
 
 ```bash
-uv run pytest                                   # 622 tests pass; 6 skip (cosign/OTel absent)
+uv run pytest                                   # 669 tests pass; 6 skip (cosign/OTel absent)
 uv run pytest --cov=src/agent_registry          # report; CI fails under 90%
 COSIGN_BIN=$(command -v cosign) uv run pytest   # run the cosign tests too
 ```
@@ -868,12 +894,12 @@ src/agent_registry/
   middleware.py body size limit + in-process rate limiting
   observability.py request id, JSON access log, optional OpenTelemetry
   artifacts.py  content-addressed eval artifacts (filesystem + S3)
-  gate.py      12 checks over catalogues + optional policy
+  gate.py      13 checks over catalogues + optional policy
   eval_result.py     eval evidence: required fields, consistency
   eval_attestation.py signed eval results (canonical hash + signature)
   ui.py         read-only inventory shell
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
-tests/          622 tests (unit, Postgres integration, real HTTP, concurrency, examples)
+tests/          669 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
 ops/            Prometheus alerts, Grafana dashboard, k6 load script
 examples/       demo.py, example manifest + eval result

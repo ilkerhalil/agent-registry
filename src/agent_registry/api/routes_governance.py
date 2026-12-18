@@ -54,6 +54,10 @@ def upsert_tool(
         schema_hash=body.schema_hash,
         required_scopes=body.required_scopes,
         server=body.server,
+        kind=body.kind,
+        data_class=body.data_class,
+        production=body.production,
+        version=body.version,
     )
     store.insert_audit(
         actor=principal.actor,
@@ -66,6 +70,10 @@ def upsert_tool(
             "schema_hash": body.schema_hash,
             "required_scopes": body.required_scopes,
             "server": body.server,
+            "kind": body.kind,
+            "data_class": body.data_class,
+            "production": body.production,
+            "version": body.version,
         },
     )
     return {
@@ -146,15 +154,36 @@ def upsert_model(
 ):
     require_role(principal, "publisher", "security")
     target = catalog_tenant(principal, tenant)
-    store.upsert_model(target, name, body.provider, body.note)
+    store.upsert_model(
+        target,
+        name,
+        body.provider,
+        body.note,
+        version=body.version,
+        released_at=body.released_at.isoformat() if body.released_at else None,
+        rolling=body.rolling,
+    )
     store.insert_audit(
         actor=principal.actor,
         action="catalog.model.upsert",
         object_type="model",
         object_id=name,
-        detail={"provider": body.provider, "tenant": target},
+        detail={
+            "provider": body.provider,
+            "tenant": target,
+            "version": body.version,
+            "rolling": body.rolling,
+        },
     )
-    return {"tenant": target, "name": name, "provider": body.provider, "note": body.note}
+    return {
+        "tenant": target,
+        "name": name,
+        "provider": body.provider,
+        "note": body.note,
+        "version": body.version,
+        "released_at": body.released_at.isoformat() if body.released_at else None,
+        "rolling": body.rolling,
+    }
 
 
 @router.put("/v1/catalogs/teams/{name}")
@@ -364,6 +393,7 @@ def export_version_policy(
     target: str = Query(default="docket"),
     gateway_arn: str | None = Query(default=None),
     target_name: str = Query(default="mcp"),
+    batch_limit: int = Query(default=1000, ge=1),
 ):
     """Manifestin verdiği yetkiyi Cedar/Rego olarak verir — gateway'lerde aynı karar uygulanabilsin.
 
@@ -383,6 +413,7 @@ def export_version_policy(
         target=target,
         gateway_arn=gateway_arn,
         target_name=target_name,
+        batch_limit=batch_limit,
     )
     store.insert_audit(
         actor=principal.actor,

@@ -561,12 +561,38 @@ def cmd_unfreeze(args) -> int:
     if not name:
         print("error: use <tenant>/<name>", file=sys.stderr)
         return 2
+    if args.request:
+        try:
+            result = service.request_unfreeze(
+                tenant=tenant, name=name, actor="cli:owner", reason=args.reason
+            )
+        except RegistryError as exc:
+            print(f"refused: {exc.code}: {exc.message}", file=sys.stderr)
+            return 1
+        print(f"unfreeze requested for {tenant}/{name} · request {result['request_id']}")
+        print(
+            f"a security approver confirms: docket unfreeze {args.agent} "
+            f"--request-id {result['request_id']}"
+        )
+        return 0
+    if not args.request_id:
+        print(
+            "error: unfreezing needs two people — request it with --request, then approve "
+            "with --request-id",
+            file=sys.stderr,
+        )
+        return 2
     try:
-        result = service.unfreeze(tenant=tenant, name=name, actor="cli")
+        result = service.unfreeze(
+            tenant=tenant, name=name, actor="cli:security", request_id=args.request_id
+        )
     except RegistryError as exc:
         print(f"refused: {exc.code}: {exc.message}", file=sys.stderr)
         return 1
-    print(f"unfrozen {tenant}/{name} · cursor {result['cursor']}")
+    print(
+        f"unfrozen {tenant}/{name} · cursor {result['cursor']} · "
+        f"requested by {result['requested_by']}"
+    )
     return 0
 
 
@@ -634,7 +660,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("init-db", help="apply the schema")
     s.set_defaults(func=cmd_init_db)
 
-    s = sub.add_parser("gate", help="CI gate: run the twelve checks on a manifest")
+    s = sub.add_parser("gate", help="CI gate: run the thirteen checks on a manifest")
     s.add_argument("--manifest", required=True)
     s.add_argument("--eval-result")
     s.add_argument("--catalog-dir", default="./catalogs")
@@ -763,9 +789,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--reason", required=True)
     s.set_defaults(func=cmd_freeze)
 
-    s = sub.add_parser("unfreeze", help="lift a freeze")
+    s = sub.add_parser("unfreeze", help="lift a freeze (two steps: --request then --request-id)")
     s.add_argument("agent", nargs="?", help="<tenant>/<name>; omit with --tenant")
     s.add_argument("--tenant", help="lift a tenant-wide freeze")
+    s.add_argument("--request", action="store_true", help="ask; a security approver confirms")
+    s.add_argument("--reason", help="why the unfreeze is requested (with --request)")
+    s.add_argument("--request-id", type=int, help="approve an open request (security step)")
     s.set_defaults(func=cmd_unfreeze)
 
     s = sub.add_parser("frozen", help="list frozen agents")

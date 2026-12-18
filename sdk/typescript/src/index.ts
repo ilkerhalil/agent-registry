@@ -441,6 +441,9 @@ function verifyCore(
     // beceri o araçları ve kendi kapsamlarını bir araya getirir.
     skills?: string[];
     data_scopes?: string[];
+    allowed_callers?: string[];
+    pilot_groups?: string[];
+    cloud_allowed?: boolean;
   };
   if (
     manifest.agent !== envelope.agent ||

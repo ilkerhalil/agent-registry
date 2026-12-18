@@ -11,6 +11,10 @@ Kurallar (hepsi opsiyonel):
 - `min_success_rate`: eval başarı oranı en az bu değer olmalı
 - `require_attestation`: eval sonucu imzalı olmalı
 - `required_approvals_for_criticality`: kritikliğe göre zorunlu onay sayısı
+- `approvals_on_content_change`: yalnız içerik alanları değişen terfi onay beklemesin mi
+  (varsayılan `true` — onay her zaman; `false` açık bir tercihtir)
+- `required_approver_roles`: değişen yetki alanına göre onaylayanın taşıması gereken roller
+  (ör. `{"cloud_allowed": ["security", "compliance"]}`)
 
 Kural adları yazılırken doğrulanır (`validate_rules`): `max_budget_usd_per_taskk` gibi bir yazım
 hatası sessizce yok sayılmaz, 422 döner. Böylece değerlendirme tarafında bilinmeyen anahtar kalmaz.
@@ -35,7 +39,69 @@ KNOWN_RULES = {
     "min_success_rate",
     "require_attestation",
     "required_approvals_for_criticality",
+    "approvals_on_content_change",
+    "required_approver_roles",
 }
+
+# Bir sürümün "yetkisini" tanımlayan manifest alanları. Bunlardan biri değiştiyse terfi bir
+# yetki değişikliğidir ve insan onayı ister; yalnız öteki alanlar (amaç, eval, SLA, sürüm no)
+# değiştiyse içerik değişikliğidir. Prompt manifestte değil — docket prompt saklamaz; bu sınıf
+# manifestin görebildiği kadarıdır.
+AUTHORITY_FIELDS = (
+    "allowed_callers",
+    "cloud_allowed",
+    "data_scopes",
+    "human_gate",
+    "model_policy",
+    "owner",
+    "pilot_groups",
+    "skills",
+    "tenant",
+    "tools",
+)
+
+
+def _normalized(manifest: AgentManifest | dict) -> dict:
+    if isinstance(manifest, AgentManifest):
+        return manifest.model_dump(mode="json", exclude_none=True)
+    return {k: v for k, v in manifest.items() if v is not None}
+
+
+def manifest_changes(previous: dict | None, candidate: AgentManifest | dict) -> list[str]:
+    """Yetki alanlarında değişenler (sıralı). İlk sürümde (önceki yok) hepsi değişmiş sayılır."""
+    if not previous:
+        return sorted(AUTHORITY_FIELDS)
+    old, new = _normalized(previous), _normalized(candidate)
+    changed: list[str] = []
+    for field in AUTHORITY_FIELDS:
+        if field == "cloud_allowed":
+            if bool(old.get(field)) != bool(new.get(field)):
+                changed.append(field)
+        elif old.get(field) != new.get(field):
+            changed.append(field)
+    return changed
+
+
+def content_change_needs_approval(policies: list[dict]) -> bool:
+    """İçerik değişikliği onay ister mi? Yalnız açık bir `false` (ve `true` diyen yoksa) atlatır."""
+    values = [
+        p["rules"].get("approvals_on_content_change")
+        for p in policies
+        if "approvals_on_content_change" in p["rules"]
+    ]
+    if not values:
+        return True
+    return any(value is True for value in values)
+
+
+def required_roles_for_change(policies: list[dict], changed_fields: list[str]) -> list[str]:
+    """Değişen alanlara göre onaylarda bulunması gereken roller (birleşim, sıralı)."""
+    roles: set[str] = set()
+    for policy in policies:
+        mapping = policy["rules"].get("required_approver_roles") or {}
+        for field in changed_fields:
+            roles.update(mapping.get(field) or [])
+    return sorted(roles)
 
 
 def policy_hash(rules: dict) -> str:
@@ -86,6 +152,20 @@ def validate_rules(rules: Any) -> list[str]:
         problems.append("required_approvals_for_criticality must map criticality to an int >= 1")
     if "require_attestation" in rules and not isinstance(rules["require_attestation"], bool):
         problems.append("require_attestation must be a boolean")
+    if "approvals_on_content_change" in rules and not isinstance(
+        rules["approvals_on_content_change"], bool
+    ):
+        problems.append("approvals_on_content_change must be a boolean")
+    if "required_approver_roles" in rules:
+        mapping = rules["required_approver_roles"]
+        if not isinstance(mapping, dict) or not all(
+            isinstance(field, str)
+            and isinstance(roles, list)
+            and roles
+            and all(isinstance(role, str) and role for role in roles)
+            for field, roles in mapping.items()
+        ):
+            problems.append("required_approver_roles must map a changed field to a list of roles")
     return problems
 
 

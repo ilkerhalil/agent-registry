@@ -6,39 +6,72 @@
 # database, written by the publisher; this file is the versioned copy CI reads.
 # `server` names the MCP server that serves the tool (see servers.yaml); a revoked
 # server fails the gate for every tool that still points at it.
+#
+# `kind`, `data_class`, `production`, `version` — yetenek üst verisi. Politika ihracı yedi kuralı
+# koşarken bunlara bakar: `kind: write` kural 2/3, `production: true` kural 5. NULL bırakılan
+# alan "bilinmiyor" demektir: bilinmeyen yazma sayılmaz, bilinmeyen production sandbox'ta
+# production sayılır. Yeni aracı bu dört alanla kaydetmek önerilir.
 tools:
   - name: policy_lookup
+    kind: read
+    data_class: public
+    production: false
+    version: 1.0.0
     owner: platform
     description: Policy and regulation lookup (read-only)
     required_scopes: []
   - name: claim_read
+    kind: read
+    data_class: pii
+    production: true
+    version: 1.2.0
     owner: hasar-operasyon
     description: Read a claim file
     required_scopes:
       - claims:read
   - name: branch_assign
+    kind: write
+    data_class: internal
+    production: true
+    version: 1.1.0
     owner: hasar-operasyon
     description: Assign a claim to a branch (write)
     required_scopes:
       - branches:write
   - name: ticket_create
+    kind: write
+    data_class: internal
+    production: true
+    version: 1.0.0
     owner: platform
     description: Open an ITSM ticket
     required_scopes:
       - tickets:write
   - name: kb_search
+    kind: read
+    data_class: internal
+    production: false
+    version: 1.3.0
     owner: platform
     description: Search the knowledge base (read-only)
     required_scopes:
       - kb:read
     server: kb-mcp
   - name: doc_fetch
+    kind: read
+    data_class: internal
+    production: false
+    version: 1.0.0
     owner: platform
     description: Fetch a knowledge-base article by id
     required_scopes:
       - kb:read
     server: kb-mcp
   - name: crm_legacy_lookup
+    kind: read
+    data_class: pii
+    production: true
+    version: 0.9.0
     owner: hasar-operasyon
     description: Look a customer up through the retired CRM bridge
     required_scopes:

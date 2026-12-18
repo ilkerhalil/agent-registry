@@ -54,12 +54,21 @@ def _in_force(client):
     assert client.post(f"{BASE}/versions/2.3.1:promote", json={"env": "prod"}).status_code == 200
 
 
-def _rego_allow(tmp_path, policy: str, subject: dict, action: dict, env: str = "prod") -> bool:
+def _rego_allow(
+    tmp_path,
+    policy: str,
+    subject: dict,
+    action: dict,
+    env: str = "prod",
+    context: dict | None = None,
+) -> bool:
     policy_path = tmp_path / "policy.rego"
     policy_path.write_text(policy, encoding="utf-8")
     input_path = tmp_path / "input.json"
     input_path.write_text(
-        json.dumps({"subject": subject, "action": action, "context": {"env": env}}),
+        json.dumps(
+            {"subject": subject, "action": action, "context": {"env": env, **(context or {})}}
+        ),
         encoding="utf-8",
     )
     result = subprocess.run(
@@ -363,3 +372,287 @@ def test_rego_has_no_agentcore_form(client):
 
     assert response.status_code == 422
     assert response.json()["error"] == "unsupported_policy_target"
+
+
+# --- yedi kural: 2, 3, 4, 5, 7 ------------------------------------------------------------
+#
+# Kural 1 manifestin araç listesidir (yukarıdaki testler). Kural 6 acil durdurmadır, politikaya
+# girmez — `:freeze` + SDK. Buradaki beş kural ihraç edilen metnin içinde koşar: "onay gerekli"
+# gateway'de tek yolla ifade edilir, çağrılan araç `context.approval_ids` içinde değilse ret.
+# Kararı geçit alır; politika yalnız onaysız çağrıyı kapatır.
+
+WRITE_CALL = {"operation": "invoke_tool", "tool": "branch_assign"}
+READ_CALL = {"operation": "invoke_tool", "tool": "policy_lookup"}
+
+
+def _in_force_variant(client, *, env: str = "prod", criticality: str = "standard", **extra):
+    assert (
+        client.post(
+            "/v1/agents",
+            json={
+                "name": "claim-triage",
+                "tenant": "denizbank",
+                "owner_team": "hasar-operasyon",
+                "purpose": "Hasar ihbarını branşa ve uzmanlığa yönlendirir",
+                "criticality": criticality,
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"{BASE}/versions", json={"manifest": dict(MANIFEST, version="2.3.1", **extra)}
+        ).status_code
+        == 201
+    )
+    assert client.post(f"{BASE}/versions/2.3.1:validate", json=EVAL).status_code == 200
+    assert client.post(f"{BASE}/versions/2.3.1:promote", json={"env": "prod"}).status_code == 200
+    if env != "prod":
+        # prod dışı ortamın deployment'ı ancak sürüm aktifken oluşur; önce prod'a terfi gerekir.
+        assert client.post(f"{BASE}/versions/2.3.1:promote", json={"env": env}).status_code == 200
+
+
+def _rego_policy(client, env: str = "prod", version: str = "2.3.1") -> str:
+    return client.get(f"{BASE}/versions/{version}/policy?format=rego&env={env}").json()["policy"]
+
+
+def _cedar_policy(client, env: str = "prod", version: str = "2.3.1") -> str:
+    return client.get(f"{BASE}/versions/{version}/policy?format=cedar&env={env}").json()["policy"]
+
+
+@requires_opa
+def test_rule_2_a_level2_write_needs_approval(client, tmp_path):
+    _in_force_variant(client, criticality="level2")
+    policy = _rego_policy(client)
+
+    assert _rego_allow(tmp_path, policy, _subject(), WRITE_CALL) is False
+    assert (
+        _rego_allow(
+            tmp_path, policy, _subject(), WRITE_CALL, context={"approval_ids": ["branch_assign"]}
+        )
+        is True
+    )
+    # Okuma onay istemez; kural 2 yalnız yazmaya bakar.
+    assert _rego_allow(tmp_path, policy, _subject(), READ_CALL) is True
+
+
+@requires_cedar
+def test_rule_2_a_level2_write_needs_approval_cedar(client, tmp_path):
+    _in_force_variant(client, criticality="level2")
+    policy = _cedar_policy(client)
+    scopes = list(MANIFEST["data_scopes"])
+    write = 'Docket::Action::"branch_assign"'
+    read = 'Docket::Action::"policy_lookup"'
+
+    assert (
+        _cedar_decision(
+            tmp_path, policy, 'Docket::Agent::"claim-triage"', write, _cedar_context(scopes)
+        )
+        is False
+    )
+    assert (
+        _cedar_decision(
+            tmp_path,
+            policy,
+            'Docket::Agent::"claim-triage"',
+            write,
+            _cedar_context(scopes) | {"approval_ids": ["branch_assign"]},
+        )
+        is True
+    )
+    assert (
+        _cedar_decision(
+            tmp_path, policy, 'Docket::Agent::"claim-triage"', read, _cedar_context(scopes)
+        )
+        is True
+    )
+
+
+@requires_opa
+def test_rule_3_a_tainted_run_needs_approval_for_writes(client, tmp_path):
+    _in_force_variant(client)
+    policy = _rego_policy(client)
+
+    tainted = {"tainted": True}
+    assert _rego_allow(tmp_path, policy, _subject(), WRITE_CALL, context=tainted) is False
+    assert (
+        _rego_allow(
+            tmp_path,
+            policy,
+            _subject(),
+            WRITE_CALL,
+            context=tainted | {"approval_ids": ["branch_assign"]},
+        )
+        is True
+    )
+    assert _rego_allow(tmp_path, policy, _subject(), WRITE_CALL, context={"tainted": False}) is True
+    # Okuma kirlenmiş çalışmada da serbest (kural 3 yazma / dışa gönderim içindir).
+    assert _rego_allow(tmp_path, policy, _subject(), READ_CALL, context=tainted) is True
+
+
+@requires_cedar
+def test_rule_3_a_tainted_run_needs_approval_for_writes_cedar(client, tmp_path):
+    _in_force_variant(client)
+    policy = _cedar_policy(client)
+    scopes = list(MANIFEST["data_scopes"])
+    base = _cedar_context(scopes)
+    write = 'Docket::Action::"branch_assign"'
+
+    assert (
+        _cedar_decision(
+            tmp_path, policy, 'Docket::Agent::"claim-triage"', write, base | {"tainted": True}
+        )
+        is False
+    )
+    assert (
+        _cedar_decision(
+            tmp_path,
+            policy,
+            'Docket::Agent::"claim-triage"',
+            write,
+            base | {"tainted": True, "approval_ids": ["branch_assign"]},
+        )
+        is True
+    )
+    assert _cedar_decision(tmp_path, policy, 'Docket::Agent::"claim-triage"', write, base) is True
+
+
+@requires_opa
+def test_rule_4_a_large_batch_needs_approval(client, tmp_path):
+    _in_force_variant(client)
+    policy = _rego_policy(client)
+
+    assert (
+        _rego_allow(tmp_path, policy, _subject(), READ_CALL, context={"batch_records": 1500})
+        is False
+    )
+    assert (
+        _rego_allow(
+            tmp_path,
+            policy,
+            _subject(),
+            READ_CALL,
+            context={"batch_records": 1500, "approval_ids": ["policy_lookup"]},
+        )
+        is True
+    )
+    assert (
+        _rego_allow(tmp_path, policy, _subject(), READ_CALL, context={"batch_records": 500}) is True
+    )
+
+
+@requires_opa
+def test_rule_4_the_threshold_is_part_of_the_export(client, tmp_path):
+    _in_force_variant(client)
+    policy = client.get(f"{BASE}/versions/2.3.1/policy?format=rego&batch_limit=2000").json()[
+        "policy"
+    ]
+
+    assert (
+        _rego_allow(tmp_path, policy, _subject(), READ_CALL, context={"batch_records": 1500})
+        is True
+    )
+    assert (
+        _rego_allow(tmp_path, policy, _subject(), READ_CALL, context={"batch_records": 2500})
+        is False
+    )
+
+
+@requires_cedar
+def test_rule_4_a_large_batch_needs_approval_cedar(client, tmp_path):
+    _in_force_variant(client)
+    policy = _cedar_policy(client)
+    base = _cedar_context(list(MANIFEST["data_scopes"]))
+    call = 'Docket::Action::"policy_lookup"'
+
+    assert (
+        _cedar_decision(
+            tmp_path, policy, 'Docket::Agent::"claim-triage"', call, base | {"batch_records": 1500}
+        )
+        is False
+    )
+    assert (
+        _cedar_decision(
+            tmp_path,
+            policy,
+            'Docket::Agent::"claim-triage"',
+            call,
+            base | {"batch_records": 1500, "approval_ids": ["policy_lookup"]},
+        )
+        is True
+    )
+    assert (
+        _cedar_decision(
+            tmp_path, policy, 'Docket::Agent::"claim-triage"', call, base | {"batch_records": 500}
+        )
+        is True
+    )
+
+
+@requires_opa
+def test_rule_5_sandbox_policy_excludes_production_tools(client, tmp_path):
+    _in_force_variant(client, env="sandbox")
+    policy = _rego_policy(client, env="sandbox")
+
+    # policy_lookup production:false → sandbox'ta serbest; branch_assign production:true → yok.
+    assert _rego_allow(tmp_path, policy, _subject(), READ_CALL, env="sandbox") is True
+    assert _rego_allow(tmp_path, policy, _subject(), WRITE_CALL, env="sandbox") is False
+
+
+@requires_opa
+def test_rule_5_a_sandbox_with_no_safe_tool_permits_nothing(client, tmp_path):
+    _in_force_variant(client, env="sandbox", tools=["branch_assign", "claim_read"])
+    body = client.get(f"{BASE}/versions/2.3.1/policy?format=rego&env=sandbox").json()
+
+    assert "default allow := false" in body["policy"]
+    assert "invoke_tool" not in body["policy"]
+    assert _rego_allow(tmp_path, body["policy"], _subject(), WRITE_CALL, env="sandbox") is False
+
+
+@requires_opa
+def test_rule_7_pilot_group_is_required_when_declared(client, tmp_path):
+    _in_force_variant(client, pilot_groups=["pilot-a", "pilot-b"])
+    policy = _rego_policy(client)
+
+    assert (
+        _rego_allow(tmp_path, policy, _subject(), READ_CALL, context={"pilot_group": "pilot-a"})
+        is True
+    )
+    assert (
+        _rego_allow(tmp_path, policy, _subject(), READ_CALL, context={"pilot_group": "baska"})
+        is False
+    )
+    assert _rego_allow(tmp_path, policy, _subject(), READ_CALL) is False
+
+
+@requires_cedar
+def test_rule_7_pilot_group_is_required_cedar(client, tmp_path):
+    _in_force_variant(client, pilot_groups=["pilot-a"])
+    policy = _cedar_policy(client)
+    base = _cedar_context(list(MANIFEST["data_scopes"]))
+    call = 'Docket::Action::"policy_lookup"'
+
+    assert (
+        _cedar_decision(
+            tmp_path,
+            policy,
+            'Docket::Agent::"claim-triage"',
+            call,
+            base | {"pilot_group": "pilot-a"},
+        )
+        is True
+    )
+    assert (
+        _cedar_decision(
+            tmp_path, policy, 'Docket::Agent::"claim-triage"', call, base | {"pilot_group": "baska"}
+        )
+        is False
+    )
+    assert _cedar_decision(tmp_path, policy, 'Docket::Agent::"claim-triage"', call, base) is False
+
+
+def test_without_pilot_groups_the_policy_does_not_mention_the_context_key(client):
+    _in_force_variant(client)
+
+    assert "pilot_group" not in _rego_policy(client)
+    assert "pilot_group" not in _cedar_policy(client)

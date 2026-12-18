@@ -1,4 +1,4 @@
-"""CI kapısı — on iki kontrol (politika ve artefakt uyumu koşullu). DB'den bağımsız."""
+"""CI kapısı — on üç kontrol (politika ve artefakt uyumu koşullu). DB'den bağımsız."""
 
 from __future__ import annotations
 
@@ -48,6 +48,7 @@ def load_catalogs(directory: str | Path) -> dict[str, Any]:
         ("teams", "teams.yaml"),
         ("servers", "servers.yaml"),
         ("skills", "skills.yaml"),
+        ("callers", "callers.yaml"),
     ):
         path = directory / filename
         if path.exists():
@@ -65,8 +66,12 @@ def _skill_names(catalogs: dict) -> set[str]:
     return {k["name"] for k in (catalogs.get("skills") or {}).get("skills", [])}
 
 
-def _model_names(catalogs: dict) -> set[str]:
-    return {m["name"] for m in (catalogs.get("models") or {}).get("models", [])}
+def _models(catalogs: dict) -> dict[str, dict]:
+    return {m["name"]: m for m in (catalogs.get("models") or {}).get("models", []) if "name" in m}
+
+
+def _caller_ids(catalogs: dict) -> set[str]:
+    return {c["id"] for c in (catalogs.get("callers") or {}).get("callers", []) if "id" in c}
 
 
 def _teams(catalogs: dict) -> dict:
@@ -323,17 +328,47 @@ def run_gate(
             )
         )
 
-    # 5 — modeller katalogda
-    known_models = _model_names(catalogs)
+    # 5 — modeller katalogda, sürümü sabit, bulut izni taşınıyorsa açık
+    known_models = _models(catalogs)
     used_models = {x for x in (m.model_policy.primary, m.model_policy.escalate_to) if x}
-    missing_models = sorted(used_models - known_models)
+    missing_models = sorted(used_models - set(known_models))
+    model_problems: list[str] = []
+    if missing_models:
+        model_problems.append(f"missing: {missing_models}")
+    for name in sorted(used_models & set(known_models)):
+        entry = known_models[name]
+        if entry.get("rolling"):
+            model_problems.append(f"{name}: rolling model — pin a dated release")
+        elif not entry.get("version") or not entry.get("released_at"):
+            model_problems.append(f"{name}: version and released_at must be pinned")
+        if entry.get("provider") == "cloud" and m.cloud_allowed is not True:
+            model_problems.append(f"{name}: cloud model without cloud_allowed")
     checks.append(
         Check(
             "models",
-            not missing_models,
-            f"missing: {missing_models}" if missing_models else "all models registered",
+            not model_problems,
+            "; ".join(model_problems) if model_problems else "all models registered and pinned",
         )
     )
+
+    # 6 — çağıranlar katalogda (manifestin `allowed_callers` listesi)
+    # Çağıran listesi bir izin beyanıdır: kayıtta olmayan bir sistemi "izinli" saymak,
+    # gateway'in kimseyi tanımadığı bir adı kollamasına yol açar. Alan yoksa kontrol geçer
+    # ama "ilan edilmedi" der — geçti diye "kısıt var" gibi okunmasın.
+    if m.allowed_callers:
+        known_callers = _caller_ids(catalogs)
+        unknown_callers = sorted(set(m.allowed_callers) - known_callers)
+        checks.append(
+            Check(
+                "callers",
+                not unknown_callers,
+                f"unknown callers: {unknown_callers}"
+                if unknown_callers
+                else f"{len(m.allowed_callers)} callers registered",
+            )
+        )
+    else:
+        checks.append(Check("callers", True, "no allowed_callers declared"))
 
     # 7 — kapsam çakışması (başka ekipte aktif aynı kapsam)
     # Kontrol çalıştırılamıyorsa "bilmiyorum" geçti sayılmaz: fail-closed.

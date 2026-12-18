@@ -56,8 +56,12 @@ from .deployments import (
 )
 from .freeze import (
     active_freezes,
+    close_unfreeze_request,
+    create_unfreeze_request,
     freeze_state,
+    get_unfreeze_request,
     max_revocation_id,
+    open_unfreeze_request,
     record_revocation,
     revocations_since,
 )
@@ -78,6 +82,7 @@ from .metrics import (
 )
 from .policies import insert_policy, list_policies
 from .promotions import (
+    approval_roles,
     count_approvals,
     expire_pending_promotions,
     get_promotion_context,
@@ -134,6 +139,7 @@ __all__ = [
     "sync_tree",
     "clear_tool_approval",
     "count_agents",
+    "approval_roles",
     "count_approvals",
     "coverage_snapshot",
     "due_webhook_deliveries",
@@ -156,8 +162,12 @@ __all__ = [
     "insert_tool_observation",
     "insert_agent",
     "insert_decision",
+    "close_unfreeze_request",
+    "create_unfreeze_request",
     "freeze_state",
+    "get_unfreeze_request",
     "max_revocation_id",
+    "open_unfreeze_request",
     "record_revocation",
     "revocations_since",
     "spend_rows",

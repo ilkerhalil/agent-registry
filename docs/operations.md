@@ -146,7 +146,8 @@ uv run docket freeze acme/claim-triage --reason "prompt injection in the wild"
 uv run docket frozen                       # confirm; `*` in the agent column = tenant-wide
 curl -s "$REG/v1/agents/acme/claim-triage/resolve" -H "Authorization: Bearer $RT" | jq -r .error
 # agent_frozen
-uv run docket unfreeze acme/claim-triage
+uv run docket unfreeze acme/claim-triage --request   # owner team asks
+uv run docket unfreeze acme/claim-triage --request-id 1   # security confirms (two actors)
 ```
 
 **Stop a whole tenant** — same switch, one event, `423 tenant_frozen` for every agent in it:

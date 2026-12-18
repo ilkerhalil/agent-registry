@@ -16,6 +16,10 @@ def upsert_tool(
     schema_hash: str | None = None,
     required_scopes: list[str] | None = None,
     server: str | None = None,
+    kind: str | None = None,
+    data_class: str | None = None,
+    production: bool | None = None,
+    version: str | None = None,
 ) -> None:
     """Sahip/açıklama her zaman yazılır; onay alanları yalnızca verilirse değişir.
 
@@ -25,8 +29,9 @@ def upsert_tool(
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO tool_catalog
-                   (tenant, name, owner, description, schema_hash, required_scopes, server)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+                   (tenant, name, owner, description, schema_hash, required_scopes, server,
+                    kind, data_class, production, version)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (tenant, name) DO UPDATE
                  SET owner = EXCLUDED.owner,
                      description = EXCLUDED.description,
@@ -34,7 +39,11 @@ def upsert_tool(
                      required_scopes = COALESCE(
                          EXCLUDED.required_scopes, tool_catalog.required_scopes
                      ),
-                     server = COALESCE(EXCLUDED.server, tool_catalog.server)""",
+                     server = COALESCE(EXCLUDED.server, tool_catalog.server),
+                     kind = COALESCE(EXCLUDED.kind, tool_catalog.kind),
+                     data_class = COALESCE(EXCLUDED.data_class, tool_catalog.data_class),
+                     production = COALESCE(EXCLUDED.production, tool_catalog.production),
+                     version = COALESCE(EXCLUDED.version, tool_catalog.version)""",
             (
                 tenant,
                 name,
@@ -43,6 +52,10 @@ def upsert_tool(
                 schema_hash,
                 Jsonb(required_scopes) if required_scopes is not None else None,
                 server,
+                kind,
+                data_class,
+                production,
+                version,
             ),
         )
 
@@ -66,7 +79,10 @@ def list_tools(tenant: str | None = None) -> list[dict]:
     hash ile canlı sunucunun sunduğu hash ayrıştığında `drift` TRUE döner, yani kayma
     arayüzde ve katalog okumasında görünür — bir sonraki kilidin yazılmasını beklemez.
     """
-    columns = "t.name, t.owner, t.description, t.tenant, t.schema_hash, t.required_scopes, t.server"
+    columns = (
+        "t.name, t.owner, t.description, t.tenant, t.schema_hash, t.required_scopes, t.server, "
+        "t.kind, t.data_class, t.production, t.version"
+    )
     latest = """LEFT JOIN LATERAL (
                    SELECT o.schema_hash, o.observed_at, o.fingerprint,
                           o.server AS observed_server
@@ -99,28 +115,42 @@ def list_tools(tenant: str | None = None) -> list[dict]:
         return cur.fetchall()
 
 
-def upsert_model(tenant: str, name: str, provider: str, note: str = "") -> None:
+def upsert_model(
+    tenant: str,
+    name: str,
+    provider: str,
+    note: str = "",
+    *,
+    version: str | None = None,
+    released_at: str | None = None,
+    rolling: bool = False,
+) -> None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO model_catalog (tenant, name, provider, note)
-               VALUES (%s, %s, %s, %s)
+            """INSERT INTO model_catalog
+                   (tenant, name, provider, note, version, released_at, rolling)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (tenant, name) DO UPDATE
-                 SET provider = EXCLUDED.provider, note = EXCLUDED.note""",
-            (tenant, name, provider, note),
+                 SET provider = EXCLUDED.provider, note = EXCLUDED.note,
+                     version = COALESCE(EXCLUDED.version, model_catalog.version),
+                     released_at = COALESCE(EXCLUDED.released_at, model_catalog.released_at),
+                     rolling = EXCLUDED.rolling""",
+            (tenant, name, provider, note, version, released_at, rolling),
         )
 
 
 def list_models(tenant: str | None = None) -> list[dict]:
     if tenant and tenant != "*":
-        sql = """SELECT DISTINCT ON (name) name, provider, note, tenant
+        sql = """SELECT DISTINCT ON (name) name, provider, note, tenant,
+                        version, released_at, rolling
                    FROM model_catalog
                   WHERE tenant IN ('*', %s)
                   ORDER BY name, (tenant = %s) DESC"""
         params: tuple = (tenant, tenant)
     else:
         sql = (
-            "SELECT name, provider, note, tenant FROM model_catalog "
-            "WHERE tenant = '*' ORDER BY name"
+            "SELECT name, provider, note, tenant, version, released_at, rolling "
+            "FROM model_catalog WHERE tenant = '*' ORDER BY name"
         )
         params = ()
     with connection() as conn, conn.cursor() as cur:

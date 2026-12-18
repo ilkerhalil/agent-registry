@@ -8,6 +8,7 @@ model_policy:
   escalate_to: large-reasoner
   budget_usd_per_task: 0.004
   max_latency_p95_ms: 2500
+cloud_allowed: true
 tools:
   - policy_lookup
   - claim_read

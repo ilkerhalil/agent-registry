@@ -54,7 +54,10 @@ def load_catalog_data(tenant: str | None = None) -> dict:
     )
     teams = dict((file_catalogs.get("teams") or {}).get("teams", {}))
     teams.update(store.list_teams(tenant))
+    # Çağıranlar yalnız dosyada yaşar (DB tablosu yok): envanter sürümlenmiş dosyadır.
+    callers = (file_catalogs.get("callers") or {}).get("callers", [])
     return {
+        "callers": {"callers": callers},
         "tools": {"tools": tools},
         "servers": {"servers": servers},
         "skills": {"skills": skills},

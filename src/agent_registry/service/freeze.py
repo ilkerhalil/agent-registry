@@ -4,7 +4,10 @@ Kiracı geneli dondurma `name = "*"` olarak yazılır: tek tablo, tek imleç, ek
 önce kiracıyı, sonra ajanı sorar; kiracı donmuşsa tek tek ajan dondurmaya gerek kalmaz.
 """
 
+from datetime import UTC, datetime, timedelta
+
 from .. import store
+from ..config import get_settings
 from ..db import transaction
 from .common import RegistryError
 
@@ -50,8 +53,16 @@ def freeze(
     }
 
 
-def unfreeze(*, tenant: str, name: str, actor: str, source_ip: str | None = None) -> dict:
-    """Dondurmayı kaldırır. Dondurulmamış bir ajanı çözmek sessiz no-op değil, 409'dur."""
+def request_unfreeze(
+    *,
+    tenant: str,
+    name: str,
+    actor: str,
+    reason: str | None = None,
+    source_ip: str | None = None,
+) -> dict:
+    """Sahip ekibin çözme talebi: dondurmayı tek başına kaldırmaya yetmez, güvenlik onaylar."""
+    settings = get_settings()
     with transaction():
         agent = store.get_agent(tenant, name)
         if not agent:
@@ -61,15 +72,111 @@ def unfreeze(*, tenant: str, name: str, actor: str, source_ip: str | None = None
         state = store.freeze_state(tenant=tenant, name=name)
         if not state or not state["frozen"]:
             raise RegistryError(f"{tenant}/{name} is not frozen", status=409, code="not_frozen")
+        now = datetime.now(UTC)
+        existing = store.open_unfreeze_request(tenant, name)
+        if existing is not None and existing["expires_at"] > now:
+            return {
+                "status": "pending",
+                "request_id": existing["id"],
+                "tenant": tenant,
+                "name": name,
+                "requested_by": existing["requested_by"],
+                "expires_at": existing["expires_at"],
+                "reused": True,
+            }
+        expires_at = now + timedelta(minutes=settings.unfreeze_request_ttl_minutes)
+        row = store.create_unfreeze_request(
+            tenant=tenant, agent=name, requested_by=actor, reason=reason, expires_at=expires_at
+        )
+        store.insert_audit(
+            actor=actor,
+            action="agent.unfreeze_requested",
+            object_type="agent",
+            object_id=f"{tenant}/{name}",
+            detail={
+                "request_id": row["id"],
+                "reason": reason,
+                "expires_at": row["expires_at"].isoformat(),
+            },
+            source_ip=source_ip,
+        )
+    return {
+        "status": "pending",
+        "request_id": row["id"],
+        "tenant": tenant,
+        "name": name,
+        "requested_by": actor,
+        "expires_at": row["expires_at"],
+    }
+
+
+def unfreeze(
+    *,
+    tenant: str,
+    name: str,
+    actor: str,
+    request_id: int | None = None,
+    source_ip: str | None = None,
+) -> dict:
+    """Dondurmayı iki aktörle kaldırır: biri `:request-unfreeze` ile ister, öteki onaylar.
+
+    Dondurulmamış bir ajanı çözmek sessiz no-op değil, 409'dur. Tek başına çözmek de öyle:
+    `request_id` yoksa `second_approver_required` döner.
+    """
+    if request_id is None:
+        raise RegistryError(
+            "unfreezing needs two people: a publisher requests it with :request-unfreeze and a "
+            "security approver confirms with :unfreeze?request_id=…",
+            status=409,
+            code="second_approver_required",
+        )
+    with transaction():
+        agent = store.get_agent(tenant, name)
+        if not agent:
+            raise RegistryError(
+                f"{tenant}/{name} is not registered", status=404, code="agent_not_found"
+            )
+        state = store.freeze_state(tenant=tenant, name=name)
+        if not state or not state["frozen"]:
+            raise RegistryError(f"{tenant}/{name} is not frozen", status=409, code="not_frozen")
+        request = store.get_unfreeze_request(request_id)
+        if request is None or request["tenant"] != tenant or request["agent"] != name:
+            raise RegistryError(
+                f"unfreeze request {request_id} does not belong to {tenant}/{name}",
+                status=404,
+                code="unfreeze_request_not_found",
+            )
+        if request["status"] != "pending":
+            raise RegistryError(
+                f"unfreeze request is not pending (current: {request['status']})",
+                status=409,
+                code="unfreeze_request_not_pending",
+            )
+        if request["expires_at"] <= datetime.now(UTC):
+            store.close_unfreeze_request(request_id, "expired")
+            raise RegistryError(
+                "the unfreeze request has expired", status=409, code="unfreeze_request_expired"
+            )
+        if request["requested_by"] == actor:
+            raise RegistryError(
+                "the requester cannot approve their own unfreeze request",
+                status=409,
+                code="self_approval",
+            )
         row = store.record_revocation(
             tenant=tenant, name=name, frozen=False, reason=None, actor=actor
         )
+        store.close_unfreeze_request(request_id, "approved", approved_by=actor)
         store.insert_audit(
             actor=actor,
             action="agent.unfreeze",
             object_type="agent",
             object_id=f"{tenant}/{name}",
-            detail={"reason": state["reason"]},
+            detail={
+                "reason": state["reason"],
+                "request_id": request_id,
+                "requested_by": request["requested_by"],
+            },
             source_ip=source_ip,
         )
     return {
@@ -78,6 +185,9 @@ def unfreeze(*, tenant: str, name: str, actor: str, source_ip: str | None = None
         "name": name,
         "unfrozen_at": row["ts"],
         "cursor": row["id"],
+        "request_id": request_id,
+        "approved_by": actor,
+        "requested_by": request["requested_by"],
     }
 
 

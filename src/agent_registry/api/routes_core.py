@@ -153,10 +153,13 @@ def promote_version(
 
 @router.post("/v1/promotions/{promotion_id}/approve")
 def approve_promotion(promotion_id: int, principal: PrincipalDep):
-    require_role(principal, "publisher")
+    """Onay ucu rol etiketli onaya açıktır: güvenlik ve uyum rolleri de onaylayabilir."""
+    require_role(principal, "publisher", "security", "compliance")
     context = service.promotion_context(promotion_id)
     require_tenant(principal, context["tenant"])
-    return service.approve_promotion(promotion_id=promotion_id, actor=principal.actor)
+    return service.approve_promotion(
+        promotion_id=promotion_id, actor=principal.actor, roles=sorted(principal.roles)
+    )
 
 
 @router.post("/v1/agents/{tenant}/{name}/versions/{semver}:rollback")

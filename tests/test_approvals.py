@@ -148,3 +148,109 @@ def test_approval_is_audited(two_approvals, client, second_client, security_clie
     actions = {e["action"] for e in events["events"]}
 
     assert {"version.promote_requested", "version.promote_approved"} <= actions
+
+
+COMPLIANCE = {"Authorization": "Bearer comp-denizbank"}
+
+
+@pytest.fixture
+def compliance_client(monkeypatch):
+    keys = {
+        **API_KEYS,
+        "comp-denizbank": {
+            "actor": "compliance-bot",
+            "roles": ["compliance"],
+            "tenants": ["denizbank"],
+        },
+    }
+    monkeypatch.setenv("REGISTRY_API_KEYS", json.dumps(keys))
+    get_settings.cache_clear()
+    yield TestClient(app, headers=COMPLIANCE)
+    get_settings.cache_clear()
+
+
+def _skip_content(security_client):
+    response = security_client.put(
+        "/v1/policies/skip-content", json={"rules": {"approvals_on_content_change": False}}
+    )
+    assert response.status_code == 200, response.text
+
+
+def _second_version(client, **changes) -> str:
+    version = changes.pop("version", "2.3.2")
+    manifest = dict(MANIFEST, version=version, **changes)
+    assert client.post(f"{BASE}/versions", json={"manifest": manifest}).status_code == 201
+    assert client.post(f"{BASE}/versions/{version}:validate", json=EVAL).status_code == 200
+    return version
+
+
+def test_a_content_only_change_is_pending_by_default(two_approvals, client, second_client):
+    _validated(client)
+    pid = _request(client)
+    assert second_client.post(f"/v1/promotions/{pid}/approve").status_code == 200
+    version = _second_version(client, purpose="Yeni amaç cümlesi")
+
+    response = client.post(f"{BASE}/versions/{version}:promote", json={"env": "prod"})
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "pending"
+    assert response.json()["change_class"] == "content"
+
+
+def test_a_content_only_change_can_skip_approval_when_the_policy_allows_it(
+    two_approvals, client, second_client, security_client
+):
+    _skip_content(security_client)
+    _validated(client)
+    pid = _request(client)
+    assert second_client.post(f"/v1/promotions/{pid}/approve").status_code == 200
+    version = _second_version(client, purpose="Yeni amaç cümlesi")
+
+    response = client.post(f"{BASE}/versions/{version}:promote", json={"env": "prod"})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "active"
+    assert response.json()["change_class"] == "content"
+    events = security_client.get("/v1/audit", params={"object_type": "version"}).json()["events"]
+    promote = [e for e in events if e["action"] == "version.promote"]
+    assert promote
+    newest = max(promote, key=lambda e: e["id"])
+    assert newest["detail"]["approval_skipped"] == "content_only"
+
+
+def test_an_authority_change_never_skips_approval(
+    two_approvals, client, second_client, security_client
+):
+    _skip_content(security_client)
+    _validated(client)
+    pid = _request(client)
+    assert second_client.post(f"/v1/promotions/{pid}/approve").status_code == 200
+    version = _second_version(client, human_gate="tutar > 10.000 TL ise onay")
+
+    response = client.post(f"{BASE}/versions/{version}:promote", json={"env": "prod"})
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "pending"
+    assert response.json()["change_class"] == "authority"
+
+
+def test_a_cloud_change_needs_security_and_compliance(client, security_client, compliance_client):
+    rules = {"required_approver_roles": {"cloud_allowed": ["security", "compliance"]}}
+    assert security_client.put("/v1/policies/cloud-roles", json={"rules": rules}).status_code == 200
+    _validated(client)
+
+    requested = client.post(f"{BASE}/versions/2.3.1:promote", json={"env": "prod"})
+
+    assert requested.status_code == 200, requested.text
+    assert requested.json()["state"] == "pending"
+    assert requested.json()["required_roles"] == ["compliance", "security"]
+    promotion_id = requested.json()["promotion_id"]
+
+    first = compliance_client.post(f"/v1/promotions/{promotion_id}/approve")
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "pending"
+    assert first.json()["missing_roles"] == ["security"]
+
+    second = security_client.post(f"/v1/promotions/{promotion_id}/approve")
+    assert second.status_code == 200, second.text
+    assert second.json()["state"] == "active"

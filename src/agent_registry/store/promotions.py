@@ -74,16 +74,28 @@ def get_promotion_context(promotion_id: int) -> dict | None:
         return cur.fetchone()
 
 
-def insert_approval(promotion_id: int, actor: str) -> dict | None:
+def insert_approval(promotion_id: int, actor: str, roles: list[str] | None = None) -> dict | None:
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO promotion_approval (promotion_id, actor)
-               VALUES (%s, %s)
+            """INSERT INTO promotion_approval (promotion_id, actor, approver_roles)
+               VALUES (%s, %s, %s)
                ON CONFLICT (promotion_id, actor) DO NOTHING
                RETURNING id, created_at""",
-            (promotion_id, actor),
+            (promotion_id, actor, list(roles or [])),
         )
         return cur.fetchone()
+
+
+def approval_roles(promotion_id: int) -> set[str]:
+    """Onaylarda görülen roller (rol etiketli onay denetimi için)."""
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT DISTINCT unnest(approver_roles) AS role
+                 FROM promotion_approval
+                WHERE promotion_id = %s""",
+            (promotion_id,),
+        )
+        return {row["role"] for row in cur.fetchall() if row["role"]}
 
 
 def count_approvals(promotion_id: int) -> int:

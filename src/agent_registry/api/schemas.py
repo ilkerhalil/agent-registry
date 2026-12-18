@@ -1,5 +1,6 @@
 """İstek gövdeleri."""
 
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -52,6 +53,10 @@ class GrantVerifyIn(BaseModel):
     audience: str | None = None
 
 
+ToolKind = Literal["read", "write", "egress"]
+DataClass = Literal["public", "internal", "confidential", "pii"]
+
+
 class ToolIn(BaseModel):
     owner: str = Field(min_length=1)
     description: str = ""
@@ -60,6 +65,11 @@ class ToolIn(BaseModel):
     required_scopes: list[str] | None = None
     # Hangi MCP sunucusu sunuyor; verilirse kayıtlı olmak zorunda.
     server: str | None = None
+    # Yetenek üst verisi: politika ihracı kural 2/3/5'in girdisi. Verilmezse önceki değer korunur.
+    kind: ToolKind | None = None
+    data_class: DataClass | None = None
+    production: bool | None = None
+    version: str | None = Field(default=None, min_length=1)
 
 
 class SkillIn(BaseModel):
@@ -91,6 +101,9 @@ class ToolObservationIn(BaseModel):
 class ModelIn(BaseModel):
     provider: str = Field(min_length=1)
     note: str = ""
+    version: str | None = Field(default=None, min_length=1)
+    released_at: date | None = None
+    rolling: bool = False
 
 
 class TeamIn(BaseModel):

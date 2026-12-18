@@ -7,7 +7,12 @@ from ..config import get_settings
 from ..db import transaction
 from ..gate import gate_passed
 from ..manifest import AgentManifest
-from ..policy import required_approvals
+from ..policy import (
+    content_change_needs_approval,
+    manifest_changes,
+    required_approvals,
+    required_roles_for_change,
+)
 from ..states import TransitionError, check_transition
 from .catalogs import _evaluate_gate, _gate_payload, current_policy_hash
 from .common import RegistryError, _require_version, next_patch
@@ -49,7 +54,6 @@ def promote_version(
             )
 
         manifest = AgentManifest.model_validate(version["manifest_json"])
-        required = required_approvals(store.list_policies(tenant), agent, required)
         checks = _evaluate_gate(tenant, manifest, version)
         # Hangi politika kümesi bu kararı verdi: politika sonradan değişse de kayıt okunur kalır.
         policy_hash = current_policy_hash(tenant)
@@ -58,6 +62,25 @@ def promote_version(
         from_version = previous_env["id"] if previous_env else None
         if from_version is None and previous_active and previous_active["id"] != version["id"]:
             from_version = previous_active["id"]
+        # Değişiklik sınıfı: yalnız amaç/eval/SLA değiştiyse içerik; araç, kapsam, model, sahip,
+        # insan kapısı, çağıranlar, pilot grubu, bulut izni değiştiyse yetki değişikliği.
+        previous_manifest = None
+        if previous_env is not None:
+            previous_manifest = previous_env.get("manifest_json")
+        elif previous_active is not None:
+            previous_manifest = previous_active.get("manifest_json")
+        changes = manifest_changes(previous_manifest, manifest)
+        change_class = (
+            "initial" if previous_manifest is None else ("authority" if changes else "content")
+        )
+        policies = store.list_policies(tenant)
+        required = required_approvals(policies, agent, required)
+        skip_approvals = change_class == "content" and not content_change_needs_approval(policies)
+        required_roles: list[str] = (
+            [] if skip_approvals else required_roles_for_change(policies, changes)
+        )
+        if skip_approvals:
+            required = 0
         before_hash = (
             previous_env["manifest_hash"]
             if previous_env
@@ -88,7 +111,7 @@ def promote_version(
                 source_ip=source_ip,
             )
             rejection = checks
-        elif required > 1 and not force and canary_weight == 0:
+        elif (required > 1 or required_roles) and not force and canary_weight == 0:
             # Dört göz: kapı geçse de terfi, ek onaylar gelene kadar pending kalır.
             record = store.insert_promotion(
                 from_version=from_version,
@@ -114,7 +137,11 @@ def promote_version(
                 detail={"env": env, "promotion_id": record["id"], "required": required},
                 source_ip=source_ip,
             )
-            pending = {"promotion_id": record["id"], "required": required}
+            pending = {
+                "promotion_id": record["id"],
+                "required": required,
+                "required_roles": required_roles,
+            }
         elif canary_weight > 0:
             # Canary: aktif sürüm ve durumu değişmez; sadece ağırlıklı bir deployment eklenir.
             store.stop_canary_deployments(version["agent_id"], env, region)
@@ -194,6 +221,9 @@ def promote_version(
                     "env": env,
                     "region": region,
                     "replaced": previous_env["semver"] if previous_env else None,
+                    "change_class": change_class,
+                    "approval_skipped": "content_only" if skip_approvals else None,
+                    "required_roles": required_roles,
                 },
                 source_ip=source_ip,
             )
@@ -210,6 +240,8 @@ def promote_version(
             "promotion_id": pending["promotion_id"],
             "policy_hash": policy_hash,
             "required": pending["required"],
+            "required_roles": pending["required_roles"],
+            "change_class": change_class,
             "approvals": 1,
         }
 
@@ -226,6 +258,8 @@ def promote_version(
         "promotion_id": record["id"],
         "policy_hash": record.get("policy_hash"),
         "replaced": previous_env["semver"] if previous_env else None,
+        "change_class": change_class,
+        "required_roles": required_roles,
         "deployment_id": deployment["id"],
     }
 
@@ -239,14 +273,48 @@ def promotion_context(promotion_id: int) -> dict:
     return row
 
 
-def approve_promotion(*, promotion_id: int, actor: str, source_ip: str | None = None) -> dict:
-    """Pending terfiyi onaylar; yeterli farklı aktörde terfiyi yürütür."""
+def _pending_required_roles(context: dict, agent: dict | None, policies: list[dict]) -> set[str]:
+    """Bekleyen terfi için rol gereksinimi: aday manifest ile o ortamdaki etkin manifestin farkı."""
+    if agent is None:
+        return set()
+    candidate = store.get_version(agent["id"], context["semver"])
+    if candidate is None:
+        return set()
+    manifest = AgentManifest.model_validate(candidate["manifest_json"])
+    env = context.get("env") or "prod"
+    previous = store.get_active_deployment(agent["id"], env, context.get("region") or "default")
+    if previous is None and env == "prod":
+        previous = store.get_active_version(agent["id"])
+    previous_manifest = previous.get("manifest_json") if previous else None
+    changes = manifest_changes(previous_manifest, manifest)
+    change_class = (
+        "initial" if previous_manifest is None else ("authority" if changes else "content")
+    )
+    if change_class == "content" and not content_change_needs_approval(policies):
+        return set()
+    return set(required_roles_for_change(policies, changes))
+
+
+def approve_promotion(
+    *,
+    promotion_id: int,
+    actor: str,
+    roles: list[str] | None = None,
+    source_ip: str | None = None,
+) -> dict:
+    """Pending terfiyi onaylar; yeterli farklı aktör **ve** zorunlu roller gelince yürütür.
+
+    Rol gereksinimi (`required_approver_roles`) değişen alanlara göre hesaplanır; onaylayanın
+    taşıdığı roller onay kaydına yazılır. Rolü eksik onay terfiyi yürütmez, `missing_roles` ile
+    bekler.
+    """
     settings = get_settings()
     with transaction():
         context = promotion_context(promotion_id)
         agent = store.get_agent(context["tenant"], context["name"])
+        policies = store.list_policies(context["tenant"])
         required = required_approvals(
-            store.list_policies(context["tenant"]),
+            policies,
             agent,
             settings.promotion_required_approvals,
         )
@@ -267,19 +335,24 @@ def approve_promotion(*, promotion_id: int, actor: str, source_ip: str | None = 
                 status=409,
                 code="self_approval",
             )
-        if store.insert_approval(promotion_id, actor) is None:
+        if store.insert_approval(promotion_id, actor, roles) is None:
             raise RegistryError(
                 "this actor already approved the promotion",
                 status=409,
                 code="already_approved",
             )
         approvals = store.count_approvals(promotion_id)
-        if approvals < required:
+        needed_roles = _pending_required_roles(context, agent, policies)
+        granted_roles = store.approval_roles(promotion_id)
+        missing_roles = sorted(needed_roles - granted_roles)
+        if approvals < required or missing_roles:
             return {
                 "status": "pending",
                 "promotion_id": promotion_id,
                 "approvals": approvals,
                 "required": required,
+                "required_roles": sorted(needed_roles),
+                "missing_roles": missing_roles,
             }
         promoted = promote_version(
             tenant=context["tenant"],

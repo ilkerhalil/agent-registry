@@ -1,11 +1,23 @@
 # Model catalogue — every model in model_policy must be registered here.
+# `version` + `released_at`: model sürümü tarihiyle sabitlenir; kayan ad ("en güncel") yok.
+# `rolling: true` olan girdi gate'ten düşer — bir manifest onu sabitleyemez.
 models:
   - name: small-classifier
     provider: internal
     note: System One classifier
+    version: "1.4.0"
+    released_at: "2026-06-01"
   - name: large-reasoner
     provider: cloud
     note: Takes over when uncertainty is high
+    version: "2026-11"
+    released_at: "2026-11-10"
   - name: embedding-small
     provider: internal
     note: Retrieval embeddings, no generation
+    version: "0.9.2"
+    released_at: "2026-03-15"
+  - name: frontier-preview
+    provider: cloud
+    note: Rolling preview — never acceptable in a manifest until pinned to a dated release
+    rolling: true

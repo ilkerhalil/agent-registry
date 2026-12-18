@@ -206,3 +206,69 @@ def test_promotion_without_policies_records_no_hash(client):
     body = _stage(client).json()
 
     assert body["policy_hash"] is None
+
+
+def test_the_new_rules_are_validated():
+    from agent_registry.policy import validate_rules
+
+    assert validate_rules({"approvals_on_content_change": "no"})
+    assert validate_rules({"required_approver_roles": {"cloud_allowed": []}})
+    assert validate_rules({"required_approver_roles": ["security"]})
+    assert not validate_rules({"approvals_on_content_change": False})
+    assert not validate_rules({"required_approver_roles": {"cloud_allowed": ["security"]}})
+
+
+def test_manifest_changes_separates_authority_from_content():
+    from agent_registry.manifest import AgentManifest
+    from agent_registry.policy import manifest_changes
+
+    base = AgentManifest.model_validate(MANIFEST)
+    assert manifest_changes(base.model_dump(mode="json"), base) == []
+    changed = AgentManifest.model_validate(dict(MANIFEST, purpose="farklı amaç"))
+    assert manifest_changes(base.model_dump(mode="json"), changed) == []
+    wider = AgentManifest.model_validate(dict(MANIFEST, tools=[*MANIFEST["tools"], "kb_search"]))
+    assert manifest_changes(base.model_dump(mode="json"), wider) == ["tools"]
+
+
+def test_cloud_allowed_none_and_false_are_the_same_change():
+    from agent_registry.manifest import AgentManifest
+    from agent_registry.policy import manifest_changes
+
+    old = {k: v for k, v in MANIFEST.items() if k != "cloud_allowed"}
+    new = AgentManifest.model_validate(dict(old, cloud_allowed=False))
+    assert "cloud_allowed" not in manifest_changes(old, new)
+    granted = AgentManifest.model_validate(dict(old, cloud_allowed=True))
+    assert "cloud_allowed" in manifest_changes(old, granted)
+
+
+def test_content_skip_needs_an_explicit_false_and_no_true():
+    from agent_registry.policy import content_change_needs_approval
+
+    assert content_change_needs_approval([]) is True
+    assert content_change_needs_approval([{"rules": {}}]) is True
+    assert (
+        content_change_needs_approval([{"rules": {"approvals_on_content_change": False}}]) is False
+    )
+    assert (
+        content_change_needs_approval(
+            [
+                {"rules": {"approvals_on_content_change": False}},
+                {"rules": {"approvals_on_content_change": True}},
+            ]
+        )
+        is True
+    )
+
+
+def test_required_roles_are_the_union_for_changed_fields():
+    from agent_registry.policy import required_roles_for_change
+
+    policies = [
+        {"rules": {"required_approver_roles": {"cloud_allowed": ["security", "compliance"]}}},
+        {"rules": {"required_approver_roles": {"data_scopes": ["security"]}}},
+    ]
+    assert required_roles_for_change(policies, ["cloud_allowed", "data_scopes"]) == [
+        "compliance",
+        "security",
+    ]
+    assert required_roles_for_change(policies, []) == []

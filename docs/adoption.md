@@ -131,7 +131,8 @@ python examples/e2e_freeze.py        # in agent-runner
 # in another: stop it
 uv run docket freeze acme/claim-triage --reason "drill: credential rotation"
 uv run docket frozen                 # → rows: `*` means the whole tenant
-uv run docket unfreeze acme/claim-triage
+uv run docket unfreeze acme/claim-triage --request   # the owner team asks
+uv run docket unfreeze acme/claim-triage --request-id 1   # a security operator confirms
 ```
 
 What the drill must produce, in the runner's output:
@@ -149,7 +150,7 @@ the tenant with one event, and unfreezing the tenant must leave an individual ag
 
 Exit criterion: a written number (milliseconds) and a named person who owns the switch.
 
-**Rollback:** `docket unfreeze`.
+**Rollback:** `docket unfreeze --request`, then a security operator confirms with `--request-id`.
 
 ---
 

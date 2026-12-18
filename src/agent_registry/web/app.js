@@ -458,13 +458,32 @@ async function freeze(tenant, name) {
 }
 
 async function unfreeze(tenant, name, scope) {
-  const path = scope === "tenant"
-    ? `/v1/tenants/${encodeURIComponent(tenant)}:unfreeze`
-    : `/v1/agents/${encodeURIComponent(tenant)}/${encodeURIComponent(name)}:unfreeze`;
+  if (scope === "tenant") {
+    try {
+      await api(`/v1/tenants/${encodeURIComponent(tenant)}:unfreeze`, { method: "POST" });
+      toast("unfrozen");
+      render();
+    } catch (err) {
+      toast(`refused: ${err.error || err.message}`);
+    }
+    return;
+  }
+  // İki aktör: sahip ekip ister, güvenlik onaylar.
+  const base = `/v1/agents/${encodeURIComponent(tenant)}/${encodeURIComponent(name)}`;
   try {
-    await api(path, { method: "POST" });
-    toast("unfrozen");
-    render();
+    const request = await api(`${base}:request-unfreeze`, { method: "POST" });
+    const id = request && request.request_id;
+    if (!id) {
+      toast("unfreeze request did not return an id");
+      return;
+    }
+    if (window.confirm(`Unfreeze request #${id} is open. Approve it now as security?`)) {
+      await api(`${base}:unfreeze?request_id=${encodeURIComponent(id)}`, { method: "POST" });
+      toast("unfrozen");
+      render();
+      return;
+    }
+    toast(`request #${id} opened — it needs a security approver to confirm`);
   } catch (err) {
     toast(`refused: ${err.error || err.message}`);
   }

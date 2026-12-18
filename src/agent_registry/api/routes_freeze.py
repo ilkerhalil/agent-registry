@@ -12,17 +12,40 @@ router = APIRouter()
 
 @router.post("/v1/agents/{tenant}/{name}:freeze")
 def freeze(tenant: str, name: str, body: FreezeIn, principal: PrincipalDep):
-    """Dondurulmuş ajan çözümlenmez (423); koşan ajanlar imleçten görür."""
-    require_role(principal, "security")
+    """Dondurulmuş ajan çözümlenmez (423); koşan ajanlar imleçten görür.
+
+    Tetikleyenler: güvenlik (SOC / nöbet) **ve** ajanın sahibi ekip (kiracısının `publisher`
+    anahtarı). Kiracı geneli dondurma aşağıda, yalnız güvenlikte.
+    """
+    require_role(principal, "security", "publisher")
     require_tenant(principal, tenant)
     return service.freeze(tenant=tenant, name=name, reason=body.reason, actor=principal.actor)
 
 
+@router.post("/v1/agents/{tenant}/{name}:request-unfreeze")
+def request_unfreeze(
+    tenant: str,
+    name: str,
+    principal: PrincipalDep,
+    reason: str | None = Query(default=None),
+):
+    """Sahip ekibin çözme talebi; kendisi çözmez, güvenlik onaylar."""
+    require_role(principal, "publisher", "security")
+    require_tenant(principal, tenant)
+    return service.request_unfreeze(tenant=tenant, name=name, actor=principal.actor, reason=reason)
+
+
 @router.post("/v1/agents/{tenant}/{name}:unfreeze")
-def unfreeze(tenant: str, name: str, principal: PrincipalDep):
+def unfreeze(
+    tenant: str,
+    name: str,
+    principal: PrincipalDep,
+    request_id: int | None = Query(default=None, ge=1),
+):
+    """Çözmeyi güvenlik onaylar; `request_id` olmadan tek aktör çözemez (409)."""
     require_role(principal, "security")
     require_tenant(principal, tenant)
-    return service.unfreeze(tenant=tenant, name=name, actor=principal.actor)
+    return service.unfreeze(tenant=tenant, name=name, actor=principal.actor, request_id=request_id)
 
 
 @router.post("/v1/tenants/{tenant}:freeze")

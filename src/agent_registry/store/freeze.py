@@ -55,3 +55,51 @@ def max_revocation_id() -> int:
         cur.execute("SELECT COALESCE(MAX(id), 0) AS cursor FROM revocation_event")
         row = cur.fetchone()
     return int(row["cursor"]) if row else 0
+
+
+def create_unfreeze_request(
+    *, tenant: str, agent: str, requested_by: str, reason: str | None, expires_at
+) -> dict:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO unfreeze_request (tenant, agent, requested_by, reason, expires_at)
+               VALUES (%s, %s, %s, %s, %s)
+               RETURNING *""",
+            (tenant, agent, requested_by, reason, expires_at),
+        )
+        row = cur.fetchone()
+    assert row is not None
+    return row
+
+
+def open_unfreeze_request(tenant: str, agent: str) -> dict | None:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT * FROM unfreeze_request
+                WHERE tenant = %s AND agent = %s AND status = 'pending'
+                ORDER BY id DESC LIMIT 1""",
+            (tenant, agent),
+        )
+        return cur.fetchone()
+
+
+def get_unfreeze_request(request_id: int) -> dict | None:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT * FROM unfreeze_request WHERE id = %s", (request_id,))
+        return cur.fetchone()
+
+
+def close_unfreeze_request(
+    request_id: int, status: str, *, approved_by: str | None = None
+) -> dict | None:
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE unfreeze_request
+                  SET status = %s,
+                      approved_by = COALESCE(%s, approved_by),
+                      approved_at = CASE WHEN %s = 'approved' THEN now() ELSE approved_at END
+                WHERE id = %s AND status = 'pending'
+                RETURNING *""",
+            (status, approved_by, status, request_id),
+        )
+        return cur.fetchone()

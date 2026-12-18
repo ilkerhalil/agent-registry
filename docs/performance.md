@@ -9,7 +9,7 @@ Reproduce all three:
 
 ```bash
 bash ops/bench/resolve.sh                      # resolve under load, one fresh database per level
-uv run python ops/bench/inproc.py gate         # the twelve checks, 200 iterations each
+uv run python ops/bench/inproc.py gate         # the thirteen checks, 200 iterations each
 DATABASE_URL=… uv run python ops/bench/inproc.py merkle --runs 5
 ```
 

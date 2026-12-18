@@ -1,0 +1,16 @@
+# Callers — the systems allowed to invoke an agent (the manifest's `allowed_callers` list).
+#
+# A caller is a calling system, not a team: the claims workflow, the branch portal, a batch job.
+# The gate fails a manifest that names a caller missing from this catalogue; the registry cannot
+# enforce who actually calls at runtime — the gateway does. This file is the inventory the
+# gateway and the auditors compare against.
+callers:
+  - id: claim-workflow
+    owner: hasar-operasyon
+    description: Claim workflow (iş akışı) — starts the triage agent on each new claim
+  - id: branch-portal
+    owner: hasar-operasyon
+    description: Branch staff portal
+  - id: support-chatbot
+    owner: support-ops
+    description: Customer-facing support chatbot

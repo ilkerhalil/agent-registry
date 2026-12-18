@@ -2,10 +2,21 @@
 
 from agent_registry import store
 
-from .conftest import EVAL, MANIFEST, PUBLISHER, SECURITY
+from .conftest import EVAL, MANIFEST, PUBLISHER, RUNTIME, SECURITY
 from .test_catalogs import _seed_catalogs
 
 BASE = "/v1/agents/denizbank/claim-triage"
+
+
+def _unfreeze(client, base: str = BASE, security: dict | None = None):
+    """Sahip ekip ister, güvenlik onaylar — tek aktör çözemez."""
+    asked = client.post(f"{base}:request-unfreeze")
+    assert asked.status_code == 200, asked.text
+    return client.post(
+        f"{base}:unfreeze",
+        params={"request_id": asked.json()["request_id"]},
+        headers=security or SECURITY,
+    )
 
 
 def _promoted(client):
@@ -46,7 +57,7 @@ def test_freeze_makes_resolve_refuse_with_the_reason(client):
 def test_unfreeze_restores_resolve(client):
     _promoted(client)
     client.post(f"{BASE}:freeze", json={"reason": "drill"}, headers=SECURITY)
-    assert client.post(f"{BASE}:unfreeze", headers=SECURITY).status_code == 200
+    assert _unfreeze(client).status_code == 200
     assert client.get(f"{BASE}/resolve").status_code == 200
 
 
@@ -59,8 +70,13 @@ def test_double_freeze_and_double_unfreeze_are_refused(client):
     assert again.status_code == 409
     assert again.json()["error"] == "already_frozen"
 
-    assert client.post(f"{BASE}:unfreeze", headers=SECURITY).status_code == 200
-    twice = client.post(f"{BASE}:unfreeze", headers=SECURITY)
+    asked = client.post(f"{BASE}:request-unfreeze")
+    rid = asked.json()["request_id"]
+    assert (
+        client.post(f"{BASE}:unfreeze", params={"request_id": rid}, headers=SECURITY).status_code
+        == 200
+    )
+    twice = client.post(f"{BASE}:unfreeze", params={"request_id": rid}, headers=SECURITY)
     assert twice.status_code == 409
     assert twice.json()["error"] == "not_frozen"
 
@@ -73,9 +89,9 @@ def test_freezing_an_unknown_agent_is_404(client):
     assert response.json()["error"] == "agent_not_found"
 
 
-def test_only_security_role_can_freeze(client):
+def test_only_security_or_the_owner_team_can_freeze(client):
     _promoted(client)
-    denied = client.post(f"{BASE}:freeze", json={"reason": "not my call"}, headers=PUBLISHER)
+    denied = client.post(f"{BASE}:freeze", json={"reason": "not my call"}, headers=RUNTIME)
     assert denied.status_code == 403
     assert client.get(f"{BASE}/resolve").status_code == 200
 
@@ -93,7 +109,7 @@ def test_freeze_is_written_to_the_audit_trail(client):
 def test_revocations_cursor_moves_and_reports_deltas(client):
     _promoted(client)
     client.post(f"{BASE}:freeze", json={"reason": "cursor"}, headers=SECURITY)
-    client.post(f"{BASE}:unfreeze", headers=SECURITY)
+    _unfreeze(client)
 
     everything = client.get("/v1/revocations?since=0").json()
     assert len(everything["changes"]) == 2
@@ -113,7 +129,7 @@ def test_frozen_list_shows_state_and_clears_after_unfreeze(client):
     assert listed["count"] == 1
     assert listed["frozen"][0]["name"] == "claim-triage"
 
-    client.post(f"{BASE}:unfreeze", headers=SECURITY)
+    _unfreeze(client)
     assert client.get("/v1/frozen").json()["count"] == 0
 
 
@@ -171,3 +187,85 @@ def test_double_tenant_freeze_is_refused(client):
 
     assert again.status_code == 409
     assert again.json()["error"] == "already_frozen"
+
+
+def test_the_owner_team_can_freeze_its_own_agent(client):
+    _promoted(client)
+
+    frozen = client.post(f"{BASE}:freeze", json={"reason": "takılan çağrı yığını"})
+
+    assert frozen.status_code == 200, frozen.text
+    assert client.get(f"{BASE}/resolve").status_code == 423
+
+
+def test_a_single_actor_cannot_unfreeze(client):
+    _promoted(client)
+    client.post(f"{BASE}:freeze", json={"reason": "drill"}, headers=SECURITY)
+
+    refused = client.post(f"{BASE}:unfreeze", headers=SECURITY)
+
+    assert refused.status_code == 409
+    assert refused.json()["error"] == "second_approver_required"
+    assert client.get(f"{BASE}/resolve").status_code == 423
+
+
+def test_the_requester_cannot_approve_their_own_unfreeze_request(client):
+    _promoted(client)
+    client.post(f"{BASE}:freeze", json={"reason": "drill"}, headers=SECURITY)
+    asked = client.post(f"{BASE}:request-unfreeze", headers=SECURITY)
+    assert asked.status_code == 200, asked.text
+
+    refused = client.post(
+        f"{BASE}:unfreeze",
+        params={"request_id": asked.json()["request_id"]},
+        headers=SECURITY,
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["error"] == "self_approval"
+
+
+def test_a_publisher_cannot_approve_an_unfreeze(client):
+    _promoted(client)
+    client.post(f"{BASE}:freeze", json={"reason": "drill"}, headers=SECURITY)
+    asked = client.post(f"{BASE}:request-unfreeze")
+    assert asked.status_code == 200
+
+    refused = client.post(f"{BASE}:unfreeze", params={"request_id": asked.json()["request_id"]})
+
+    assert refused.status_code == 403
+
+
+def test_an_expired_unfreeze_request_is_refused(client, monkeypatch):
+    _promoted(client)
+    client.post(f"{BASE}:freeze", json={"reason": "drill"}, headers=SECURITY)
+    monkeypatch.setenv("UNFREEZE_REQUEST_TTL_MINUTES", "0")
+    from agent_registry.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        asked = client.post(f"{BASE}:request-unfreeze")
+        assert asked.status_code == 200
+        refused = client.post(
+            f"{BASE}:unfreeze",
+            params={"request_id": asked.json()["request_id"]},
+            headers=SECURITY,
+        )
+    finally:
+        get_settings.cache_clear()
+
+    assert refused.status_code == 409
+    assert refused.json()["error"] == "unfreeze_request_expired"
+
+
+def test_an_unfreeze_request_belongs_to_one_agent(client):
+    _promoted(client)
+    client.post(f"{BASE}:freeze", json={"reason": "drill"}, headers=SECURITY)
+    asked = client.post(f"{BASE}:request-unfreeze")
+    assert asked.status_code == 200
+    other = client.post(
+        "/v1/agents/denizbank/other:unfreeze",
+        params={"request_id": asked.json()["request_id"]},
+        headers=SECURITY,
+    )
+    assert other.status_code == 404
