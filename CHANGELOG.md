@@ -4,6 +4,17 @@
 and the repository remain the normal way to run it. Versions here track the API contract the SDKs are
 pinned to.
 
+## 0.10.2
+
+Documentation-only release; no runtime change. Published so the wheel metadata (which carries
+the README) gets the corrected quickstart.
+
+- A fresh clone of the server failed `uv sync --extra dev` because the dev extras resolve
+  `docket-sdk` from `../agent-registry-sdk`. The quickstart now shows the sibling clone; tested
+  from a real clone through `uv sync`, `init-db`, `doctor` and `demo.py`.
+- The endpoint list now names the skills catalogue routes, the signed `agent-manifest` route,
+  withdrawing a tool approval, and the GHCR image (`docker pull ghcr.io/ilkerhalil/agent-registry:latest`).
+
 ## 0.10.1
 
 - **The UI unfreeze button no longer tries to approve its own request.** With one key the page

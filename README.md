@@ -211,7 +211,7 @@ pip install docket-server     # the control plane (docket init-db && docket serv
 ```
 
 Verified from a clean virtualenv: `0.2.0` for the sdk, `0.1.4` for the runner, `0.1.2` for the evalkit,
-`0.10.1` for the server; the server install runs `init-db` (27 migrations), `doctor`, `import-mcp` and
+`0.10.2` for the server; the server install runs `init-db` (27 migrations), `doctor`, `import-mcp` and
 `serve` against a scratch database. The tag order, the trusted-publisher setup
 and the failure modes are in [docs/publishing.md](docs/publishing.md) · [CHANGELOG](CHANGELOG.md).
 
@@ -949,7 +949,7 @@ catalogs/       tools.yaml, skills.yaml, servers.yaml, models.yaml, teams.yaml
 
 ## Status
 
-v0.10.1. The API and schema may still change between minor versions. Issues and design arguments are
+v0.10.2. The API and schema may still change between minor versions. Issues and design arguments are
 welcome — especially about where a registry should *refuse* to be helpful.
 
 ## Further reading
