@@ -112,6 +112,9 @@ The container path needs nothing else but Docker:
 docker compose up -d --build     # app :8100, Postgres :5433
 ```
 
+The image is also published to GHCR on every version tag:
+`docker pull ghcr.io/ilkerhalil/agent-registry:latest` (`compose` builds from source instead).
+
 ```
 $ curl -s 127.0.0.1:8100/healthz
 {"status":"ok"}
@@ -122,9 +125,13 @@ Then open <http://127.0.0.1:8100/ui>. The registry refuses to start without a si
 why the second command exists — the example file ships the key empty on purpose.
 
 The source path is what you want for development, and it runs the whole chain against the same
-database:
+database. It needs the client SDK checked out as a sibling (`../agent-registry-sdk`), because the dev
+extras install it editable:
 
 ```bash
+git clone https://github.com/ilkerhalil/agent-registry.git
+git clone https://github.com/ilkerhalil/agent-registry-sdk.git   # must sit next to the registry
+cd agent-registry
 docker compose up -d db          # Postgres 16 on 127.0.0.1:5433
 uv sync --extra dev
 uv run docket init-db            # → schema applied
@@ -488,6 +495,7 @@ POST /v1/agents/{tenant}/{name}/versions       new immutable version
 POST /v1/grants/verify                         verify a grant without the signing key
 GET  /v1/keys                                  grant public keys (JWKS)
 GET  /v1/agents/{tenant}/{name}/versions/{semver}/eval   eval evidence + artifact
+GET  /v1/agents/{tenant}/{name}/versions/{semver}/agent-manifest  signed v0.2 Agent Manifest (COSE_Sign1)
 POST /v1/agents/{tenant}/{name}/versions/{semver}:validate
 POST /v1/agents/{tenant}/{name}/versions/{semver}:promote
 POST /v1/agents/{tenant}/{name}/versions/{semver}:rollback
@@ -516,10 +524,14 @@ PUT  /v1/catalogs/teams/{name}?tenant=         team, on-call, allowed scopes
 GET  /v1/catalogs/tools|models|teams?tenant=   read the effective catalogues (file + registry, `source`)
 GET  /v1/catalogs/{kind}/{name}/impact         which active agents use it (servers: tools + versions)
 PUT  /v1/catalogs/tools/{name}/approval        approve a tool schema hash
+DELETE /v1/catalogs/tools/{name}/approval      withdraw that approval (security)
 PUT  /v1/catalogs/servers/{name:path}?tenant=  register an MCP server: transport, endpoint, fingerprint
 GET  /v1/catalogs/servers|servers/{name:path}  servers, their status, the tools pointing at them
 DELETE /v1/catalogs/servers/{name:path}?tenant= revoke it (security)
                                                (`:path` because registry names are `io.github.user/name`)
+PUT  /v1/catalogs/skills/{name}?tenant=        register a skill with its required scopes (publisher/security)
+GET  /v1/catalogs/skills|skills/{name}?tenant= effective skill catalogue and one skill (`source`, agents)
+DELETE /v1/catalogs/skills/{name}?tenant=      remove a registry row (security; a shipped file skill stays)
 POST /v1/catalogs/tools/{name}/observations    a runtime reports the schema hash it read
 GET  /v1/catalogs/tools/{name}/observations    that history, and whether it drifts from the approval
 PUT  /v1/policies/{name}?tenant=               policy-as-code rules (security)
