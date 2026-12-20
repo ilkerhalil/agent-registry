@@ -57,6 +57,17 @@ jobs:
       - name: Type check
         run: uv run mypy src/agent_registry
 
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.0
+
+      - name: Helm lint and render
+        run: |
+          helm lint ops/k8s/helm/agent-registry
+          helm template docket ops/k8s/helm/agent-registry >/dev/null
+          helm template docket ops/k8s/helm/agent-registry --set ingress.enabled=true >/dev/null
+
       - name: Tests
         run: uv run pytest -q -p no:warnings --cov=src/agent_registry --cov-fail-under=90
 

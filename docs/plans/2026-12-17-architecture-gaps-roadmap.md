@@ -328,6 +328,13 @@ gate'te kanıtlı.
   sürümlere çözülüyor). UI unfreeze iki kişili akışa uyduruldu (ilk basış talep açar, farklı güvenlik
   anahtarı onaylar), katalog okuma uçları kapının gördüğü birleşimi `source` ile döndürüyor,
   imaj GHCR'ye etiketle yayımlanıyor (`publish-image.yml`, SDK `refs/tags/v0.2.0`).
+- **Dağıtım dokümanı + Helm chart (0.10.2 hattı).** `docs/deploy.md` tüm yolları kapsıyor:
+  Docker Compose, PyPI wheel'leri, GHCR imajı, kaynak checkout, kind ve üretim Kubernetes (gömülü
+  veya dış Postgres, isteğe bağlı Ingress, admission webhook). Chart `init-db` initContainer'ı,
+  `/readyz`, HTTPS admission webhook + otomatik CA (upgrade'de reuse), opsiyonel Postgres
+  StatefulSet'i içeriyor; `helm lint`/`helm template` CI'da koşuyor. `kind` v1.30'da kurulum,
+  migration, UI, webhook deny/allow ve upgrade doğrulandı (chart `appVersion`/imaj etiketi
+  `pyproject.toml` ile testte eşit).
 - **Açık kalan tek iş 4.2 npm yayını** (kullanıcı hesabındaki org + granular token / trusted
   publisher). 3.2 banka IdP'sinin RFC 8693 cevabını bekliyor — kod bu reponun işi değil.
 - Ölçülen: sunucu **708 geçti / 6 atlandı** (714; skip yalnız cosign/OTel ikilileri bu makinede yok —

@@ -64,6 +64,8 @@ curl -s http://127.0.0.1:8100/healthz          # {"status":"ok"}
 - The container runs `docket init-db && docket serve`; a fresh volume applies all 27 migrations and
   serves 7 tools, 3 skills, 4 models, 3 MCP servers.
 - `docker compose down` stops it; add `-v` to delete the database volume.
+- macOS: `sed -i '' "s|…|…|" .env`, and use `base64 < ca.crt | tr -d '\n'` where this page uses
+  `base64 -w0` (`openssl rand -hex 32` and Docker behave the same).
 
 ## Path 2 — Published wheels, your own Postgres
 
@@ -158,6 +160,7 @@ against `pyproject.toml` by the test suite). It deploys:
   the secret is lost, the next upgrade regenerates it and rolls the admission pod.
 - **ValidatingWebhookConfiguration** — pods `CREATE`/`UPDATE`, `failurePolicy` default `Fail`,
   scoped by `namespaceSelector` to namespaces labelled `agent-registry.io/enforce: "true"`.
+- **Ingress** — optional (`ingress.enabled: false` by default), registry Service only.
 - **Postgres** — optional single-node StatefulSet + headless Service + Secret + PVC
   (`postgres.enabled: true` by default, for local/demo clusters).
 
@@ -251,32 +254,22 @@ helm upgrade --install docket ops/k8s/helm/agent-registry -n docket \
 
 ### 5.4 Exposing the registry
 
-Create an Ingress pointing only at `<release>-registry:8100`; do not expose
-`<release>-admission`. Example (adjust class, host and TLS):
+The chart can render the Ingress for you; it always points at `<release>-registry:<port>` and never
+at `<release>-admission`:
 
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: docket
-  namespace: docket
-spec:
-  ingressClassName: nginx
-  rules:
-    - host: docket.example.internal
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: docket-registry
-                port:
-                  number: 8100
+```bash
+helm upgrade docket ops/k8s/helm/agent-registry -n docket \
+  --set ingress.enabled=true \
+  --set ingress.className=nginx \
+  --set ingress.hosts[0].host=docket.example.internal \
+  --set ingress.hosts[0].paths[0].path=/ \
+  --set ingress.hosts[0].paths[0].pathType=Prefix
 ```
 
-Keep `/ui` and `/v1/*` behind your TLS terminator and access controls; every `/v1/*` request still
-needs a Bearer key, and `/healthz`/`/readyz` stay unauthenticated by design.
+Or keep the Ingress in your own values/GitOps file (`ingress.hosts`, `ingress.tls`,
+`ingress.annotations`, `ingress.className`). Keep `/ui` and `/v1/*` behind your TLS terminator and
+access controls; every `/v1/*` request still needs a Bearer key, and `/healthz`/`/readyz` stay
+unauthenticated by design.
 
 ### 5.5 Using the admission webhook
 
@@ -354,6 +347,10 @@ Operational notes:
 | `admission.namespaceSelector` | `matchLabels: agent-registry.io/enforce: "true"` | |
 | `admission.tls.existingSecret` | `""` | empty → chart-generated `<release>-admission-tls` |
 | `admission.tls.caBundle` | `""` | base64 PEM of `ca.crt`; required with `existingSecret` |
+| `ingress.enabled` | `false` | optional Ingress for the registry Service only |
+| `ingress.className` | `""` | |
+| `ingress.hosts` | `[{host: docket.example.internal, paths: [{path: /, pathType: Prefix}]}]` | |
+| `ingress.tls` / `ingress.annotations` | `[]` / `{}` | |
 | `postgres.enabled` | `true` | single-node demo database; disable in production |
 | `postgres.image` | `postgres:16-alpine` | |
 | `postgres.auth.{username,password,database}` | `registry` / `registry-demo` / `agentregistry` | demo defaults — change or disable |

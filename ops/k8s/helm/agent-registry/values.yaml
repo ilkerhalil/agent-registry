@@ -52,6 +52,18 @@ admission:
     existingSecret: ""
     caBundle: ""
 
+ingress:
+  # Optional Ingress for the registry service only (never the admission service).
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: docket.example.internal
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
 postgres:
   # Bundled single-node Postgres for local/demo clusters. For production set
   # enabled=false and point registry.databaseUrlSecret at a managed database.

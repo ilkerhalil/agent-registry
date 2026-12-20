@@ -63,3 +63,15 @@ def test_templates_wire_the_admission_webhook():
         assert ("StatefulSet", "docket-postgres") in kinds
         webhook = next(doc for doc in docs if doc["kind"] == "ValidatingWebhookConfiguration")
         assert webhook["webhooks"][0]["clientConfig"]["caBundle"]
+
+        with_ingress = subprocess.run(
+            ["helm", "template", "docket", str(CHART), "--set", "ingress.enabled=true"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert with_ingress.returncode == 0, with_ingress.stderr
+        ingress_docs = [doc for doc in yaml.safe_load_all(with_ingress.stdout) if doc]
+        assert any(
+            doc["kind"] == "Ingress" and doc["metadata"]["name"] == "docket" for doc in ingress_docs
+        )
