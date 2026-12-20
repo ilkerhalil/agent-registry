@@ -41,7 +41,7 @@ def test_templates_wire_the_admission_webhook():
     assert "failurePolicy: {{ .Values.admission.failurePolicy }}" in text
     assert 'resources: ["pods"]' in text
     assert 'args: ["init-db"]' in text
-    assert 'path: /readyz' in text
+    assert "path: /readyz" in text
     assert "--ssl-certfile" in text
     assert "genSignedCert" in text
     assert "caBundle: {{ $caBundle | quote }}" in text
