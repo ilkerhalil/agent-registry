@@ -465,6 +465,10 @@ docker compose up -d --build   # db + app → http://127.0.0.1:8100/ui
 The `.env.example` keys are `denizbank`-scoped dev keys; edit them before exposing the port to
 anything but localhost.
 
+For every deployment shape — Compose, published wheels, the GHCR image, a source checkout, and
+Kubernetes (Helm chart with bundled or external Postgres, plus the admission webhook) — see
+[docs/deploy.md](docs/deploy.md).
+
 Every endpoint except `/healthz` requires `Authorization: Bearer …`. The actor and its roles come
 from the key, never from a client-supplied header. The page at `/ui` is the one exception: it is a
 static shell, and the calls it makes carry your key.
@@ -942,7 +946,7 @@ src/agent_registry/
   cli.py        serve, init-db, gate, doctor, cost, explain, freeze, keys, report
 tests/          708 tests (unit, Postgres integration, real HTTP, concurrency, examples)
 sdk/typescript/ dependency-free client (resolve + grant verification)
-ops/            Prometheus alerts, Grafana dashboard, k6 load script
+ops/            Prometheus alerts, Grafana dashboard, k6 load script, Helm chart
 examples/       demo.py, example manifest + eval result
 catalogs/       tools.yaml, skills.yaml, servers.yaml, models.yaml, teams.yaml
 ```
@@ -963,6 +967,8 @@ welcome — especially about where a registry should *refuse* to be helpful.
   built against: signature verification without re-hashing, a `success_rate` with no exam paper, an
   editable audit table, a gate that only ran in CI
 - [Threat model](docs/threat-model.md) — what the signatures do and do not protect against
+- [Deploying docket](docs/deploy.md) — every install path: Compose, wheels, GHCR image, source,
+  Kubernetes (kind and production), the admission webhook, routes and troubleshooting
 - [Operations](docs/operations.md) — backups, upgrades, migration discipline
 - [Federation](docs/federation.md) — importing MCP servers from an upstream registry without letting
   it approve anything, and what a fingerprint does and does not prove

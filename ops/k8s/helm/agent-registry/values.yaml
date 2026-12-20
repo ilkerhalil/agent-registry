@@ -1,25 +1,73 @@
 image:
-  repository: agent-registry
-  tag: ci
+  repository: ghcr.io/ilkerhalil/agent-registry
+  tag: "0.10.2"
   pullPolicy: IfNotPresent
 
-# API anahtarları, imza anahtarı ve webhook anahtarı bu Secret'ta beklenir.
+# Secret with the registry keys. Required keys:
+#   signing-key        REGISTRY_SIGNING_KEY (openssl rand -hex 32)
+#   api-keys           REGISTRY_API_KEYS (JSON, actor -> {actor, roles, tenants})
+#   admission-api-key  one of the api-keys, a runtime key with access to every tenant
+#   grant.key          Ed25519 grant signing key (docket keys generate --kid k1 --dir ./keys)
+#   grant.pub          the matching public key
 existingSecret: agent-registry
 
 registry:
-  databaseUrl: postgresql://registry:registry@agent-registry-db:5432/agentregistry
+  replicas: 1
   port: 8100
+  # Pick one:
+  #  1) postgres.enabled=true (bundled demo Postgres on a PVC)
+  #  2) registry.databaseUrlSecret=name (external DB, secret key "database-url" by default)
+  #  3) registry.databaseUrl=postgresql://... (plain value; only for throwaway demos)
+  databaseUrl: ""
+  databaseUrlSecret: ""
+  databaseUrlSecretKey: database-url
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  # Extra env entries (name/value or valueFrom), appended to both the migration
+  # init container and the server. Useful for REGISTRY_WEBHOOK_KEY, SIGNING_BACKEND=cosign, etc.
+  extraEnv: []
 
 admission:
+  replicas: 1
   port: 8443
   failurePolicy: Fail
   namespaceSelector:
     matchLabels:
       agent-registry.io/enforce: "true"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  tls:
+    # Leave existingSecret empty and the chart creates <release>-admission-tls with
+    # a CA + serving certificate, wires caBundle into the webhook and reuses it on
+    # upgrades. To bring your own, create a kubernetes.io/tls Secret (tls.crt,
+    # tls.key, ca.crt) and set both existingSecret and caBundle (base64 of ca.crt).
+    existingSecret: ""
+    caBundle: ""
 
-resources:
-  requests:
-    cpu: 100m
-    memory: 128Mi
-  limits:
-    memory: 256Mi
+postgres:
+  # Bundled single-node Postgres for local/demo clusters. For production set
+  # enabled=false and point registry.databaseUrlSecret at a managed database.
+  enabled: true
+  image: postgres:16-alpine
+  auth:
+    username: registry
+    password: registry-demo
+    database: agentregistry
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi

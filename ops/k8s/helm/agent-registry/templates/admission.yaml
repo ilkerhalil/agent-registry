@@ -1,11 +1,47 @@
+{{- $tlsSecretName := printf "%s-admission-tls" .Release.Name -}}
+{{- $caBundle := "" -}}
+{{- $tlsCrt := "" -}}
+{{- $tlsKey := "" -}}
+{{- if .Values.admission.tls.existingSecret -}}
+{{- $caBundle = required "admission.tls.caBundle (base64 of ca.crt) is required when admission.tls.existingSecret is set" .Values.admission.tls.caBundle -}}
+{{- else -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $tlsSecretName -}}
+{{- if $existing -}}
+{{- $caBundle = index $existing.data "ca.crt" -}}
+{{- $tlsCrt = index $existing.data "tls.crt" -}}
+{{- $tlsKey = index $existing.data "tls.key" -}}
+{{- else -}}
+{{- $svcName := printf "%s-admission" .Release.Name -}}
+{{- $ca := genCA (printf "%s-ca" $svcName) 3650 -}}
+{{- $cert := genSignedCert $svcName (list) (list $svcName (printf "%s.%s" $svcName .Release.Namespace) (printf "%s.%s.svc" $svcName .Release.Namespace) (printf "%s.%s.svc.cluster.local" $svcName .Release.Namespace)) 3650 $ca -}}
+{{- $caBundle = $ca.Cert | b64enc -}}
+{{- $tlsCrt = $cert.Cert | b64enc -}}
+{{- $tlsKey = $cert.Key | b64enc -}}
+{{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $tlsSecretName }}
+  labels:
+    app: agent-registry
+    component: admission
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $tlsCrt | quote }}
+  tls.key: {{ $tlsKey | quote }}
+  ca.crt: {{ $caBundle | quote }}
+{{ end }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}-admission
   labels:
     app: agent-registry
+    component: admission
 spec:
-  replicas: 1
+  replicas: {{ .Values.admission.replicas }}
   selector:
     matchLabels:
       app: agent-registry
@@ -15,6 +51,8 @@ spec:
       labels:
         app: agent-registry
         component: admission
+      annotations:
+        agent-registry.io/tls-rev: {{ $caBundle | sha256sum | quote }}
     spec:
       containers:
         - name: admission
@@ -27,8 +65,13 @@ spec:
             - 0.0.0.0
             - --port
             - "{{ .Values.admission.port }}"
+            - --ssl-certfile
+            - /tls/tls.crt
+            - --ssl-keyfile
+            - /tls/tls.key
           ports:
-            - containerPort: {{ .Values.admission.port }}
+            - name: https
+              containerPort: {{ .Values.admission.port }}
           env:
             - name: REGISTRY_URL
               value: "http://{{ .Release.Name }}-registry:{{ .Values.registry.port }}"
@@ -48,12 +91,23 @@ spec:
             - name: grant-key
               mountPath: /keys
               readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /healthz
               port: {{ .Values.admission.port }}
+              scheme: HTTPS
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.admission.port }}
+              scheme: HTTPS
+            periodSeconds: 10
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- toYaml .Values.admission.resources | nindent 12 }}
       volumes:
         - name: grant-key
           secret:
@@ -61,17 +115,29 @@ spec:
             items:
               - key: grant.pub
                 path: grant.pub
+        - name: tls
+          secret:
+            secretName: {{ default $tlsSecretName .Values.admission.tls.existingSecret }}
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ .Release.Name }}-admission
+  labels:
+    app: agent-registry
+    component: admission
 spec:
   selector:
     app: agent-registry
     component: admission
   ports:
-    - port: {{ .Values.admission.port }}
+    - name: https
+      port: {{ .Values.admission.port }}
       targetPort: {{ .Values.admission.port }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -89,7 +155,7 @@ webhooks:
         namespace: {{ .Release.Namespace }}
         path: /validate
         port: {{ .Values.admission.port }}
-      caBundle: ""
+      caBundle: {{ $caBundle | quote }}
     rules:
       - apiGroups: [""]
         apiVersions: ["v1"]
