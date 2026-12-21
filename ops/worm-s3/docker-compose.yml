@@ -1,0 +1,15 @@
+services:
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: aplat-rustfs
+    ports:
+      - "127.0.0.1:${WORM_S3_PORT:-19000}:9000"
+      - "127.0.0.1:${WORM_S3_CONSOLE_PORT:-19001}:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: ${WORM_S3_ACCESS_KEY:?set WORM_S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${WORM_S3_SECRET_KEY:?set WORM_S3_SECRET_KEY}
+    volumes:
+      - rustfs-data:/data
+
+volumes:
+  rustfs-data:

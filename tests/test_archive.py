@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -140,6 +142,17 @@ def test_worm_s3_object_lock_delivery(client, tmp_path, capsys):
         assert headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/")
         assert "x-amz-object-lock-mode" in headers["authorization"]  # part of SignedHeaders
     assert captured[-1]["path"].endswith("/receipt.json")
+
+
+@pytest.mark.skipif(not os.environ.get("WORM_S3_ENDPOINT"), reason="set WORM_S3_* to run against a real Object Lock bucket (see ops/worm-s3)")
+def test_real_s3_object_lock_delivery(client, tmp_path, capsys):
+    out = tmp_path / "audit.jsonl"
+    _archived(client, out)
+    capsys.readouterr()
+    receipt = archive.deliver_worm_s3(out, prefix=f"pytest-{int(time.time() * 1000)}")
+    assert receipt["mode"] == "s3-object-lock-compliance"
+    assert len(receipt["uploads"]) == 3
+    assert all(u["status"] == 200 and u["version_id"] for u in receipt["uploads"])
 
 
 def test_verify_archive_accepts_an_untouched_archive(client, tmp_path, capsys):

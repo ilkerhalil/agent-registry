@@ -446,7 +446,7 @@ def cmd_deliver_archive(args) -> int:
         receipts = []
         if args.worm_dir:
             receipts.append(deliver_worm(args.archive, args.worm_dir))
-        if args.s3 or os.environ.get("WORM_S3_BUCKET"):
+        if args.s3 or (not args.worm_dir and os.environ.get("WORM_S3_BUCKET")):
             receipts.append(deliver_worm_s3(args.archive))
     except ArchiveError as exc:
         print(f"error: {exc}", file=sys.stderr)
