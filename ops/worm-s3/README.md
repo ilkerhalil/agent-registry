@@ -27,7 +27,7 @@ export WORM_S3_ENDPOINT=http://127.0.0.1:19000
 export WORM_S3_BUCKET=docket-worm
 export WORM_S3_REGION=us-east-1
 export WORM_S3_PREFIX=docket-archive
-ops/worm-s3/init-bucket.sh   # creates docket-worm with Object Lock enabled
+./init-bucket.sh   # creates docket-worm with Object Lock enabled
 ```
 
 `init-bucket.sh` uses the AWS CLI (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` from the
