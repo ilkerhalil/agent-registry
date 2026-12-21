@@ -14,3 +14,9 @@ callers:
   - id: support-chatbot
     owner: support-ops
     description: Customer-facing support chatbot
+  - id: ic-portal
+    owner: claims-team
+    description: Internal customer service portal (agent platform stage 1)
+  - id: platform-api
+    owner: platform-team
+    description: Agent platform invoke API (agent platform stage 1)
