@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -85,6 +86,60 @@ def test_the_manifest_matches_the_signed_root_endpoint(client, security_client, 
     assert manifest["file"] == "audit.jsonl"
     expected = "sha256:" + hashlib.sha256(out.read_bytes()).hexdigest()
     assert manifest["file_sha256"] == expected
+
+
+def test_worm_delivery_creates_read_only_bundle_with_receipt(client, tmp_path, capsys):
+    out = tmp_path / "audit.jsonl"
+    _archived(client, out)
+    worm = tmp_path / "worm"
+    assert cli.main(["deliver-archive", str(out), "--worm-dir", str(worm), "--json"]) == 0
+    receipt = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    delivery = Path(receipt["delivery_dir"])
+    assert (delivery / "audit.jsonl").is_file() and (delivery / "receipt.json").is_file()
+    assert receipt["file_sha256"].startswith("sha256:") and receipt["tree_size"] >= 1
+    assert (delivery.stat().st_mode & 0o777) == 0o555
+    assert ((delivery / "audit.jsonl").stat().st_mode & 0o777) == 0o444
+
+
+def test_worm_s3_object_lock_delivery(client, tmp_path, capsys):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from agent_registry.archive import deliver_worm_s3
+    out = tmp_path / "audit.jsonl"
+    _archived(client, out)
+    captured = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_PUT(self):
+            length = int(self.headers.get("content-length", "0"))
+            body = self.rfile.read(length)
+            captured.append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
+            self.send_response(200)
+            self.send_header("x-amz-version-id", f"v{len(captured)}")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        receipt = deliver_worm_s3(out, endpoint=f"http://127.0.0.1:{server.server_port}", bucket="docket-worm",
+                                  access_key="AKIAEXAMPLE", secret_key="secret", region="eu-central-1",
+                                  retention_days=30, prefix="audit")
+    finally:
+        server.shutdown()
+    assert len(captured) == 3 and receipt["mode"] == "s3-object-lock-compliance"
+    assert receipt["delivery_dir"].startswith("s3://docket-worm/audit/") and len(receipt["uploads"]) == 3
+    for req in captured:
+        headers = req["headers"]
+        assert req["path"].startswith("/docket-worm/audit/")
+        assert headers["x-amz-object-lock-mode"] == "COMPLIANCE"
+        assert headers["x-amz-object-lock-retain-until-date"].endswith("Z")
+        assert headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/")
+        assert "x-amz-object-lock-mode" in headers["authorization"]  # part of SignedHeaders
+    assert captured[-1]["path"].endswith("/receipt.json")
 
 
 def test_verify_archive_accepts_an_untouched_archive(client, tmp_path, capsys):

@@ -130,6 +130,27 @@ class PolicyIn(BaseModel):
     rules: dict[str, Any]
 
 
+class RuntimeApprovalIn(BaseModel):
+    tenant: str = Field(min_length=1)
+    trace_id: str = Field(min_length=1)
+    tool: str = Field(min_length=1)
+    args_digest: str = Field(min_length=1)
+    requested_by: str = Field(min_length=1)
+    ttl_seconds: int = Field(default=900, ge=30, le=86400)
+
+
+class RuntimeDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approve|deny)$")
+    reason: str | None = None
+
+
+class RuntimeConsumeIn(BaseModel):
+    tenant: str = Field(min_length=1)
+    trace_id: str = Field(min_length=1)
+    tool: str = Field(min_length=1)
+    args_digest: str = Field(min_length=1)
+
+
 class WebhookIn(BaseModel):
     url: str = Field(min_length=1)
     secret: str = Field(min_length=16)

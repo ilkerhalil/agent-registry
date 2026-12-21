@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import service, store
-from .archive import ArchiveError, verify_archive, write_manifest
+from .archive import ArchiveError, deliver_worm, deliver_worm_s3, verify_archive, write_manifest
 from .artifacts import FileSystemStore
 from .config import get_settings
 from .db import close_pool, init_schema
@@ -441,6 +441,28 @@ def cmd_verify_archive(args) -> int:
     return 0
 
 
+def cmd_deliver_archive(args) -> int:
+    try:
+        receipts = []
+        if args.worm_dir:
+            receipts.append(deliver_worm(args.archive, args.worm_dir))
+        if args.s3 or os.environ.get("WORM_S3_BUCKET"):
+            receipts.append(deliver_worm_s3(args.archive))
+    except ArchiveError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if not receipts:
+        print("error: --worm-dir or --s3 (or WORM_S3_BUCKET) is required", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(receipts[0] if len(receipts) == 1 else receipts, ensure_ascii=False, sort_keys=True))
+    else:
+        for receipt in receipts:
+            print(f"delivered {receipt['file']} -> {receipt.get('delivery_dir') or receipt.get('bucket')} "
+                  f"(receipt {receipt['retention'] if 'retention' in receipt else receipt.get('mode')})")
+    return 0
+
+
 def cmd_deliver_webhooks(args) -> int:
     result = deliver_once(limit=args.limit)
     print(f"delivered={result['delivered']} failed={result['failed']}")
@@ -747,6 +769,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("path", help="the .jsonl file written by archive-audit")
     s.add_argument("--json", action="store_true", help="print the summary as JSON")
     s.set_defaults(func=cmd_verify_archive)
+
+    s = sub.add_parser("deliver-archive", help="verify an archive and deliver a read-only WORM bundle and/or S3 Object Lock")
+    s.add_argument("archive", help="the .jsonl file written by archive-audit")
+    s.add_argument("--worm-dir", default="", help="local write-once target directory")
+    s.add_argument("--s3", action="store_true", help="also deliver to WORM_S3_* Object Lock bucket")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_deliver_archive)
 
     s = sub.add_parser("deliver-webhooks", help="deliver pending webhook outbox rows")
     s.add_argument("--limit", type=int, default=50)
