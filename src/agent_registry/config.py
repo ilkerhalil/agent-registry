@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # Yeni sürümün eval başarı oranı, aktif sürümün altına bu kadar düşemez.
     eval_max_regression: float = 0.02
     eval_require_attestation: bool = False
+    # Separate key for eval evidence attestations: manifest/grant signing key can stay
+    # isolated. Empty falls back to the manifest signing backend (backward compatible).
+    eval_signing_key: str = ""
+    eval_signing_key_id: str = "eval"
     # 1 = mevcut davranış; >1 ise terfi pending açılır ve farklı aktörler onaylar.
     promotion_required_approvals: int = 1
     promotion_approval_ttl_hours: int = 24

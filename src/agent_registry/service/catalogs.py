@@ -5,7 +5,7 @@ from ..config import get_settings
 from ..gate import gate_passed, load_catalogs, run_gate
 from ..manifest import AgentManifest
 from ..policy import combined_hash, evaluate
-from ..signers import get_signer
+from ..signers import get_eval_signer
 from .common import _artifact_mismatch, _baseline_eval
 
 
@@ -124,7 +124,7 @@ def _evaluate_gate(tenant: str, manifest: AgentManifest, version: dict) -> list:
         conflicts,
         baseline=baseline,
         max_regression=settings.eval_max_regression,
-        signer=get_signer(settings),
+        signer=get_eval_signer(settings),
         require_attestation=require_attestation,
         artifact_error=_artifact_mismatch(version),
         policy_problems=policy_problems,

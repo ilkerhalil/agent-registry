@@ -10,7 +10,7 @@ from ..db import transaction
 from ..eval_attestation import EvalAttestationError, verify_attestation
 from ..eval_result import EvalEvidenceError, parse_eval_result
 from ..manifest import AgentManifest
-from ..signers import get_signer
+from ..signers import get_eval_signer
 from ..states import TransitionError, check_transition
 from .common import (
     RegistryError,
@@ -188,7 +188,7 @@ def _check_eval_gates(manifest: AgentManifest, eval_result: dict) -> None:
     try:
         verify_attestation(
             eval_result,
-            get_signer(get_settings()),
+            get_eval_signer(get_settings()),
             required=get_settings().eval_require_attestation,
         )
     except EvalAttestationError as exc:
