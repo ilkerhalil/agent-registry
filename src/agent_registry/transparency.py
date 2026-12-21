@@ -20,6 +20,7 @@ sunucusu ve dışarıya kök yayımlama; onlar operasyonel kontrollerdir (`docs/
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 from collections.abc import Callable
@@ -32,11 +33,17 @@ EMPTY_ROOT = "sha256:" + sha256(b"empty").hexdigest()
 
 
 def leaf_payload(row: dict[str, Any]) -> dict[str, Any]:
-    """Yaprak, satırın kimliği ve içeriği üzerinden tanımlanır — detail hariç.
+    """Yaprak: satırın kimliği, içeriği ve `detail` özeti.
 
-    `detail` serbest biçimli bir JSONB; kanonikleştirmek alan ekleyen her
-    değişikliği geriye dönük olarak kırar. Kimlik ve hash alanları yeterli.
+    `detail` doğrudan değil kanonik özeti (`detail_hash`) olarak girer: serbest biçimli
+    JSONB'nin kökü değiştirmesi engellenir ama tek bir alanı değiştirmek yaprağı
+    değiştirir; böylece audit `detail` Merkle kökünün kapsamındadır.
     """
+    detail = row.get("detail")
+    detail_hash = None
+    if detail is not None:
+        body = json.dumps(detail, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        detail_hash = "sha256:" + hashlib.sha256(body.encode("utf-8")).hexdigest()
     return {
         "id": int(row["id"]),
         "actor": row["actor"],
@@ -45,6 +52,7 @@ def leaf_payload(row: dict[str, Any]) -> dict[str, Any]:
         "object_id": row["object_id"],
         "before_hash": row.get("before_hash"),
         "after_hash": row.get("after_hash"),
+        "detail_hash": detail_hash,
         "ts": row["ts"].isoformat() if hasattr(row["ts"], "isoformat") else str(row["ts"]),
     }
 

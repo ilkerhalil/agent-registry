@@ -139,7 +139,14 @@ def validate_version(
         version = _require_version(tenant, name, semver)
         manifest = AgentManifest.model_validate(version["manifest_json"])
         _check_eval_gates(manifest, eval_result)
-
+        if manifest.content_digest:
+            claimed = eval_result.get("package_digest")
+            if claimed != manifest.content_digest:
+                raise RegistryError(
+                    f"eval evidence package_digest {claimed!r} does not match manifest content_digest",
+                    status=422,
+                    code="eval_content_mismatch",
+                )
         baseline = _baseline_eval(version["agent_id"], exclude_version_id=version["id"])
         if baseline:
             rate = float(eval_result["success_rate"])
